@@ -62,11 +62,12 @@ maps and `main.cpp` before updating docs.
   profile, `CMakePresets.json` has `arm` and `riscv`.
 - Pinned xPacks: ARM GCC 15.2.1-1.1.1, RISC-V GCC 15.2.0-1.1, OpenOCD
   0.12.0-7.1. CMake rejects a compiler outside `xpacks/.bin`.
-- `scripts/clone-deps.sh` builds/patches µOS++ packages (`tlb-smmu-local`,
-  8 patches, the RISC-V port 1), SCL-shared-new (`master`, 7 patches in
-  `patches/SCL-shared-new/`, 0007 = streamed relocation) and its
-  `common-elf-reader` submodule (1 patch in
-  `patches/elf32_read_parse-new/`).
+- `scripts/clone-deps.sh` (run by the CMake configure: at each build)
+  clones/patches the µOS++ 8.1 packages (`smp-development-8.1`,
+  `tlb-smmu-local`: kernel 9 patches, RISC-V port 2, Cortex-M port 1);
+  SCL-shared-new (`master`) and its `common-elf-reader` submodule hold
+  their former patches (`patches/SCL-shared-new/`,
+  `patches/elf32_read_parse-new/`: history, not applied).
 - Board: Waveshare RP2350-PiZero, 250 MHz default, 520 KB SRAM, 8 MB
   PSRAM, 16 MB flash, SD FAT32 + raw swap partition. CMSIS-DAP XV-Link
   `0416:5951` for SWD flashing and UART0.
@@ -296,7 +297,8 @@ readers.
 | Symptom | Likely cause / fix |
 |---|---|
 | CMake: compiler not under `xpacks/.bin` | old build folder/missing xpm; `xpm install`, `cmake --fresh --preset arm|riscv` |
-| `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh`; patches applied on branch `tlb-smmu-local` |
+| `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh` (or configure again); patches applied on branch `tlb-smmu-local` |
+| `the patches in ... do not apply` | a patch in `patches/` does not fit the pinned commit; fix it, or delete `build/xpacks` after changing one in place |
 | kernel link: image runs into app store / RAM overflow / RISC-V heap <48 KB | reduce `os_config` pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
 | `cache: no SRAM pool block` | pool full/fragmented; `free`, `ps`, smaller needs, big data to VRAM/PSRAM heap; kill apps |
 | flash cache miss hangs/lost keys | flash erase up to ~81 ms; don't type during fill; park guest/Core1 failure; check flash log |

@@ -5,9 +5,9 @@
 #   1. the project itself, cloned from https://github.com/dan-maio/smmu-pico2-psram
 #      (branch main, or the commit REV);
 #   2. xpm install: the pinned xPack compilers and OpenOCD (package.json);
-#   3. scripts/clone-deps.sh: µOS++ IIIe SMP and SCL cloned from
-#      https://github.com/dan-maio at the pinned commits, they hold the
-#      project's former patches (patches/ is history, not applied);
+#   3. scripts/clone-deps.sh: µOS++ 8.1 (smp-development-8.1) and SCL
+#      cloned from https://github.com/dan-maio at the pinned commits, the
+#      kernel and port patches of patches/ applied (SCL's are history);
 #   4. all test apps and libraries and both images (ARM and RISC-V roots),
 #      built and configured as `shell.sh --all` does;
 #   5. the Linux host gate;

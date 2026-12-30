@@ -10,8 +10,11 @@ the kernel and the two ports (the commits dan-maio's
 `micro-os-plus-iii-suite`, branch `smp-development-8.1`, pins). Those do
 not hold this project's changes yet, so `scripts/clone-deps.sh` applies
 `patches/` again with `git am` on the local branch `tlb-smmu-local`
-(Section 2). SCL and common-elf-reader are as below: upstream, their
-patches not applied.
+(Section 2). The CMake configure runs `clone-deps.sh`, so the patches
+are applied at each build; a patch added to `patches/` makes the next
+build configure again (a patch changed in place, same subject: delete
+`build/xpacks`). They are not pushed to `smp-development-8.1` yet. SCL
+and common-elf-reader are as below: upstream, their patches not applied.
 
 | Repository | Branch, base | Patches (`patches/<repository>/`) |
 |---|---|---|
@@ -140,17 +143,19 @@ This project does not clone the suite (it needs 4 of its packages): it
 clones those repositories at the commits the suite records, then adds
 its own patches.
 
-# 2. How they were applied (until 30 December 2026)
+# 2. How they are applied (in this tree, at each build; in cortex-m33-pico2 until 30 December 2026)
 
-`scripts/clone-deps.sh` (run by `shell.sh` when the kernel clone is
-missing, or by hand) does it:
+`scripts/clone-deps.sh` (in this tree run by the CMake configure, so at
+each build; before, by `shell.sh` when the kernel clone was missing, or by
+hand) does it:
 
 1. clones each repository at its branch and checks out the pinned
    commit (SCL with its submodules, for common-elf-reader); a clone
    already there is left alone, with a warning if it is not built on the
    pinned commit;
-2. creates the local branch **`tlb-smmu-local`** in the kernel, the two
-   ports, SCL and common-elf-reader clones;
+2. creates the local branch **`tlb-smmu-local`** in the kernel and the
+   two ports (in this tree; SCL and common-elf-reader too, until 30
+   December 2026);
 3. applies the patches of its folder in file-name order with `git am`,
    so each one is a commit (`git log` in the clone shows them);
 4. on a re-run, compares the patches' subjects with the commits on

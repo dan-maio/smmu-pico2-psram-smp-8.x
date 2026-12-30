@@ -16,16 +16,18 @@ before editing; update this file when build/config changes.
   or incomplete.
 - Host requirements: CMake ≥3.25 for presets (`cmake_minimum_required`
   3.20), Ninja, Python 3, Git, xpm.
-- `scripts/clone-deps.sh` clones under `build/xpacks/`, at pinned commits that hold the patches below (since 30 December 2026 on the dan-maio branches, not applied: `patches.md`):
-  - `@micro-os-plus/micro-os-plus-iii` branch `smp-2026-11-27` + 8
+- `scripts/clone-deps.sh` (run by the CMake configure, so at each build) clones under `build/xpacks/` at pinned commits and applies the patches below (µOS++ 8.1; history of cortex-m33-pico2's `smp` setup: `patches.md`):
+  - `@micro-os-plus/micro-os-plus-iii` branch `smp-development-8.1` + 9
     patches in `patches/micro-os-plus-iii/` (applied on local branch
     `tlb-smmu-local`);
-  - `micro-os-plus-iii-cortexm`, `micro-os-plus-iii-riscv`,
-    `micro-os-plus-iii-devices-rp2xxx` branches `smp`; the RISC-V port
-    with 2 patches in `patches/micro-os-plus-iii-riscv/`;
+  - `micro-os-plus-iii-cortexm`, `micro-os-plus-iii-riscv` branches
+    `smp-development-8.1`, with 1 and 2 patches in
+    `patches/micro-os-plus-iii-cortexm/` and `-riscv/`;
+    `micro-os-plus-iii-devices-rp2xxx` branch `smp` (no 8.1 branch);
   - `@dan-maio/SCL-shared-new` branch `master` + `common-elf-reader`
-    submodule, with 7 patches in `patches/SCL-shared-new/` (0001–0007)
-    and 1 patch in `patches/elf32_read_parse-new/`.
+    submodule, at a commit that holds the 7 patches in
+    `patches/SCL-shared-new/` and the 1 in `patches/elf32_read_parse-new/`
+    (history, not applied).
   - Overrides: `UOS_GIT_BASE`, `UOS_KERNEL_BRANCH`,
     `UOS_CORTEXM_BRANCH`, `UOS_RISCV_BRANCH`, `UOS_RP2XXX_BRANCH`,
     `SCL_GIT_BASE`, `SCL_BRANCH`.

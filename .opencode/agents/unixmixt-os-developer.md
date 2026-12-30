@@ -63,11 +63,12 @@ historical design notes:
 - Pinned xPacks (`package.json`): ARM GCC 15.2.1-1.1.1, RISC-V GCC
   15.2.0-1.1, OpenOCD 0.12.0-7.1. `xpacks/.bin` is mandatory; CMake
   refuses non-xPack compilers.
-- `scripts/clone-deps.sh` clones µOS++ packages (`tlb-smmu-local` patch
-  branch), SCL (`master`, 7 patches in `patches/SCL-shared-new/`, 0007
-  = streamed relocation) and its `common-elf-reader` submodule (1 patch in
-  `patches/elf32_read_parse-new/`); µOS++ has 8 local patches,
-  its RISC-V port 1 (`patches.md`).
+- `scripts/clone-deps.sh` (run by the CMake configure: at each build)
+  clones the µOS++ 8.1 packages (`smp-development-8.1`) and applies their
+  patches on the `tlb-smmu-local` branch: kernel 9, RISC-V port 2,
+  Cortex-M port 1; SCL (`master`) and its `common-elf-reader` submodule
+  hold their former patches (`patches/SCL-shared-new/`,
+  `patches/elf32_read_parse-new/`: history, not applied; `patches.md`).
 - `os_config.json` drives `build/<root>/gen/os_config.h` and `CFG_*`
   variables. Never hard-code sizes that belong there; edit JSON and let
   `cmake/os-config.cmake` validation/regeneration run (reconfigure on

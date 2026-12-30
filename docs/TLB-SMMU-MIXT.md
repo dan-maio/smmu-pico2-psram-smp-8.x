@@ -287,18 +287,25 @@ The project has no machine-specific paths.
 `build/xpacks/@micro-os-plus/`, the folder layout `xpm run link-deps` makes in
 the µOS++ tests (it also clones SCL, the `.ELF` loader, into
 `build/xpacks/@dan-maio/SCL-shared-new` with the patches of
-`patches/SCL-shared-new/` and `patches/elf32_read_parse-new/` (since 30 December 2026 on the dan-maio branches, not applied: `patches.md`)):
+`patches/SCL-shared-new/` and `patches/elf32_read_parse-new/` (on SCL's `master` since 30 December 2026: history, not applied)):
 
 | Package | Branch | CMake target used |
 |---|---|---|
-| `micro-os-plus-iii` | `smp-2026-11-27` | `micro-os-plus::iii` (kernel) and its `tests/platforms/` board files |
-| `micro-os-plus-iii-cortexm` | `smp` | `micro-os-plus::cortexm-rp2350` (ARM root) |
-| `micro-os-plus-iii-devices-rp2xxx` | `smp` | `micro-os-plus::soc-rp2350` (ARM root) |
-| `micro-os-plus-iii-riscv` | `smp` | `micro-os-plus::riscv` (RISC-V root) |
+| `micro-os-plus-iii` | `smp-development-8.1` | `micro-os-plus::iii` (kernel) and its `tests/platforms/` board files |
+| `micro-os-plus-iii-cortexm` | `smp-development-8.1` | `micro-os-plus::cortexm-rp2350` (ARM root) |
+| `micro-os-plus-iii-devices-rp2xxx` | `smp` (no 8.1 branch) | `micro-os-plus::soc-rp2350` (ARM root) |
+| `micro-os-plus-iii-riscv` | `smp-development-8.1` | `micro-os-plus::riscv` (RISC-V root) |
 
-Then it commits the local patches of `patches/micro-os-plus-iii/` (8) and
-`patches/micro-os-plus-iii-riscv/` (2), on a branch named `tlb-smmu-local`
-in each clone (all of them: `patches.md`; since 30 December 2026 they are on the dan-maio branches and no longer applied: `patches.md`):
+History (cortex-m33-pico2, no longer used here): kernel `smp-2026-11-27`,
+ports `smp`.
+
+Then it commits the local patches of `patches/micro-os-plus-iii/` (9),
+`patches/micro-os-plus-iii-riscv/` (2) and `patches/micro-os-plus-iii-cortexm/`
+(1), on a branch named `tlb-smmu-local` in each clone (all of them:
+`patches.md`). The CMake configure runs `clone-deps.sh`, so they are
+applied at each build; a patch added to `patches/` makes the next build
+configure again. (History: in cortex-m33-pico2 they are on the dan-maio
+`smp` branches since 30 December 2026 and not applied; no longer so here.)
 - `scheduler::cpu_online()`, CPU hot-plug: Core 1 leaves scheduling for a
   guest app and joins it again afterwards (Section 5);
 - wake placement (Section 5.4);

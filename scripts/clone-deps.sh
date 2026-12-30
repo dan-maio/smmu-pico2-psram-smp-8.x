@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # clone-deps.sh - fetch the µOS++ IIIe SMP packages this project builds on,
 # micro-os style: each one a git clone under
 #
@@ -15,10 +15,13 @@
 # Then the kernel gets the local patches in patches/micro-os-plus-iii/
 # (scheduler::cpu_online() CPU hot-plug, SMP wake placement, two PSRAM fixes,
 # a multicore volatile fix, no kernel lock in a mutex before the scheduler,
-# context-switch hooks, Core 1's mscratch), the RISC-V port those in
+# context-switch hooks, Core 1's mscratch, the weak C++ exception globals),
+# the RISC-V port those in
 # patches/micro-os-plus-iii-riscv/ and the Cortex-M port those in
 # patches/micro-os-plus-iii-cortexm/ (user mode), applied with
-# `git am` on a local branch, so `git log` in the clone shows them.
+# `git am` on a local branch, so `git log` in the clone shows them. The
+# CMake configure runs this script, so the patches are applied at each build
+# (a patch added to patches/ makes the next build configure again).
 #
 # It also clones SCL, the Shared-Code Loader (its scl::reloc loads the .ELF
 # apps, docs/cpp_apps_design.md), into
