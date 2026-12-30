@@ -751,6 +751,8 @@ image is byte-identical whatever folder the project is in.
   |---|---|---|
   | `--all` (66 apps + 44 libraries; `--test` implies it) | 471 pass / 0 fail / 1 skipped | 469 pass / 0 fail / 4 skipped (the skipped ones: the PSRAM heap/fallback, which the RISC-V root doesn't have, and the flash-cache hit on the first boot) |
 
+  The same counts on µOS++ 8.1, this tree (PiZero, 30 December 2026).
+
   Each app or library file adds one install check. Each of the 20 library
   test apps (10 per ISA, `docs/libraries.md`; on both roots, the other
   ISA's as guests) has 3 checks per run; `sa`, `sb`, `cb`, `shx` and `nl`

@@ -59,6 +59,7 @@ description: Flash the PiZero (cortex-m33-pico2), Pico 2 or WeAct (mmu-pico2) RP
 | WeAct (16 MB) | ~/Downloads/PICO2/mmu-pico2 | 2e8a:000c | Debug Probe, ttyACM0 or 1 | ARM 219/0, RISC-V 219/0 |
 | PiZero, µOS++ 8.1 | ~/Downloads/cortex-m33/cortex-m33-pico2-smp-8.x (`REPO=`) | 0416:5951 | as above | ARM 471/0/1, RISC-V 469/0/4 (2026-12-30) |
 | Pico 2, µOS++ 8.1 | ~/Downloads/PICO2/mmu-pico2-smp-8.x (`REPO=`) | 2e8a:000c | as above | ARM 219/0, RISC-V 219/0 (2026-12-30) |
+| WeAct, µOS++ 8.1 | ~/Downloads/PICO2/mmu-pico2-smp-8.x (`REPO=`) | 2e8a:000c | as above | ARM 219/0, RISC-V 219/0 (2026-12-30) |
 
 Counts are from 068b7b2 / e392e40. **A count below the table with fail 0 is a
 hang in the next check, not a pass** (the WeAct "218" was `guard amo c` hung):
@@ -70,7 +71,7 @@ read UART0 over SWD (`rvwords.sh "<VIDPID>" 0x40070018 7`: FR, ILPR, IBRD,
 FBRD, LCR_H, CR; GPIO0/1 CTRL at 0x40028004/0C = 2; pads 0x40038004):
 right values = the link or the terminal, not the firmware.
 
-The two probes can run at once. Never open the serial ports unless the user
+Test only the tree the user means (the one just worked on): no other repo in the same queue without asking. The two probes can run at once. Never open the serial ports unless the user
 says so. A no-PSRAM board ends at its count and waits in the shell: not a hang.
 
 ## When a run fails or stops short
