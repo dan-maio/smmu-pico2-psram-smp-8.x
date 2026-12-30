@@ -4,6 +4,13 @@ subtitle: "How it is built: xpm tools, cloning µOS++, patching, building with C
 date: "21 December 2026"
 ---
 
+> **This tree, cortex-m33-pico2-smp-8.x (30 December 2026):** the same
+> project on µOS++ 8.1, the `smp-development-8.1` branches of the kernel
+> and the ports, with the local patches in `patches/` applied again by
+> `scripts/clone-deps.sh`. What changed and why: `patches.md`, first
+> section. Where this README names the `smp` branches and their pinned
+> commits, that is cortex-m33-pico2's setup, kept as history.
+
 # 1. What this is
 
 `micro-os-tlb-smmu-code-reloc-dyn` runs **code from flash only** (XIP).
