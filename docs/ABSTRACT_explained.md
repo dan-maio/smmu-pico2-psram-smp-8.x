@@ -1135,10 +1135,10 @@ openocd \
 Everything builds with CMake. µOS++ IIIe SMP comes from
 `scripts/clone-deps.sh`: it clones, once, only the packages the two roots use
 from `github.com/dan-maio` into `build/xpacks/@micro-os-plus/`:
-- the kernel `micro-os-plus-iii` (branch `smp-development-8.1`), with the
-  local patches of `patches/micro-os-plus-iii/` (`cpu_online()`, wake
-  placement, PSRAM, multicore and mutex fixes, switch hooks, the weak C++
-  exception globals), applied at each build (the CMake configure runs
+- the kernel `micro-os-plus-iii` (branch `smp-development-8.1`), which holds
+  `cpu_online()`, the wake placement and the PSRAM, multicore and mutex fixes,
+  with the local patches of `patches/micro-os-plus-iii/` (switch hooks, Core 1's
+  `mscratch`, the weak C++ exception globals), applied at each build (the CMake configure runs
   `clone-deps.sh`);
 - `micro-os-plus-iii-cortexm` and `-riscv` (branch `smp-development-8.1`,
   with `patches/micro-os-plus-iii-cortexm/` and `-riscv/`), and

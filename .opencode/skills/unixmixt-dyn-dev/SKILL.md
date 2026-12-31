@@ -64,7 +64,8 @@ maps and `main.cpp` before updating docs.
   0.12.0-7.1. CMake rejects a compiler outside `xpacks/.bin`.
 - `scripts/clone-deps.sh` (run by the CMake configure: at each build)
   clones/patches the µOS++ 8.1 packages (`smp-development-8.1`,
-  `tlb-smmu-local`: kernel 9 patches, RISC-V port 2, Cortex-M port 1);
+  `tlb-smmu-local`: kernel 3, RISC-V port 2, Cortex-M port 1;
+  `patches/*/merged/`: history, in µOS++ now);
   SCL-shared-new (`master`) and its `common-elf-reader` submodule hold
   their former patches (`patches/SCL-shared-new/`,
   `patches/elf32_read_parse-new/`: history, not applied).
