@@ -25,12 +25,14 @@ One repository, one project tree at the root. Each development stage is a
 | `main` | the stages up to `code-in-flash` |
 | `nemotron` | the latest work, ahead of `main`: a fault ends only the app, `kill -9`, files and pipes, swap I/O without the lock, user mode (`exec -u`) on both roots |
 
-New work: on `nemotron`, or branch from the stage it belongs to. Tags mark board-
-verified points (`first_dyn_version`, `near_full_dyn`, ...).
+Tags mark board-verified points (`first_dyn_version`, `near_full_dyn`, ...).
 
-Remote: `origin` = `/home/dan/Downloads/GIT/cortex-m33-pico2.git` (local,
-bare). Never push anywhere else (no GitHub). Ask before `push` unless the
-user just asked for it.
+This tree is the µOS++ 8.1 port: branch `smp-8.1`, made from `nemotron`; new
+work goes on it. Remotes: `origin` = `/home/dan/Downloads/GIT/cortex-m33-pico2-smp-8.x.git`
+(local, bare, branch `smp-8.1`); `github` = `dan-maio/smmu-pico2-psram-smp-8.x`,
+**public**, its `main` = this `smp-8.1`. Ask before every commit and push; push
+to `github` only when the user says so (`git push github smp-8.1:main`), after
+checking that the diff holds no password or key.
 
 ## Layout
 
@@ -47,9 +49,25 @@ user just asked for it.
   `cmake/os-config.cmake`).
 - `patches/` — the local patches `scripts/clone-deps.sh` applies at each
   build (the CMake configure runs it) on the µOS++ 8.1 branches: kernel 9,
-  RISC-V port 2, Cortex-M port 1. SCL 7 and common-elf-reader 1 are
+  RISC-V port 2, Cortex-M port 2. SCL 7 and common-elf-reader 1 are
   history (on SCL's `master`, not applied). `patches.md` explains each.
 - `docs/`, top-level `*.md` — design notes and handbooks, each with a PDF.
+
+## µOS++ 8.1: pins and rules
+
+- `scripts/clone-deps.sh` pins the commits (kernel `1690a007`, Cortex-M port
+  `558b7387`, RISC-V port `f8b79200`), then applies `patches/`.
+- Cortex-M patch 0002 (`scheduler::locked()` with the interrupts masked) is in
+  the port since `0d0ff0e`: when the pin moves there or later, delete the patch.
+  The kernel's newer `d7ae9d23` changes only its own test platforms: no need to
+  move the pin for it.
+- **A core number, or data chosen by it, read with interrupts on is a race:** the
+  thread can move to the other core between the two reads. Get the current
+  thread with `cur_thread ()` (`main.cpp`; it masks the interrupts), not with
+  `scheduler::current_thread ()`, which takes the kernel's lock.
+- Such a race may never show on a board. It was found with a local QEMU model of
+  the RP2350 (`~/Desktop/rp2350-race-fixes-and-qemu-model/`, not in this
+  repository); with the fix the ARM root of `mmu-pico2` gives 219 / 0 there.
 
 ## User mode (`docs/TLB-SMMU-MIXT.md`, 6.4)
 
@@ -131,7 +149,7 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux
   (and `--test`), and to paste the output. `shell.sh` picks the XV-Link when
   two probes are connected; `--dev` chooses another port.
 - Expected on the PiZero with `--all`: self-test ARM 471 (1 skip), RISC-V 469 (4 skips), 0 failed
-  (28 December 2026); `mux.py` 19/19; `test-shell.py` 46/46 (25 December). The RISC-V
+  (28 December 2026; the same on µOS++ 8.1 with the race fix, 31 December); `mux.py` 19/19; `test-shell.py` 46/46 (25 December). The RISC-V
   boot self-test takes 5 to 6 minutes.
 - Take the user's reported results as given; don't ask for numbers again.
 - The OS must work without a probe attached: no design may depend on SWD.
@@ -161,7 +179,7 @@ with *Implemented ...*.
 
 - Analyse before changing; don't guess. If something is unclear, ask.
 - Explain plainly and briefly.
-- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commits end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
 - Stop only processes you started. Temporary files go in the session
   scratchpad, not in the tree.
 - `build/`, `xpacks/`, app outputs and `__pycache__` are not tracked.

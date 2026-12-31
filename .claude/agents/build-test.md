@@ -27,7 +27,8 @@ root.
    ```
    If `xpacks/.bin` is missing, stop and report it (`xpm install` is the
    user's call).
-2. Both roots (configure only if `build/<root>` has no `build.ninja`):
+2. Both roots (`cmake --preset` also clones the pinned µOS++ and applies
+   `patches/`; report a patch that does not apply):
    ```sh
    cmake --preset arm   && cmake --build --preset arm
    cmake --preset riscv && cmake --build --preset riscv
@@ -43,6 +44,9 @@ root.
    ```sh
    make -C tests/rp2350-unix-mixt/host test
    ```
+   The `test` target is needed: without it make only builds. Expected 44 passed,
+   0 failed. `shm_cpp` has a 150 ms limit and can fail on a busy computer: run
+   it again alone, and report both results.
 5. `git status --short`: list anything tracked that the build changed
    (it should change nothing tracked).
 
@@ -60,4 +64,5 @@ tree         : clean | changed: <files>
 
 Then the errors and warnings, verbatim. End with: board tests are for the
 user to run (`./shell.sh --root arm --all`, `./shell.sh --root riscv --all`,
-`--test`). A complete `--all` boot self-test on the PiZero is ARM 471 / 0 (1 skip), RISC-V 469 / 0 (4 skips).
+`--test`). A complete `--all` boot self-test on the PiZero is ARM 471 / 0 (1 skip), RISC-V 469 / 0 (4 skips)
+(µOS++ 8.1, 31 December 2026).
