@@ -28,7 +28,9 @@ root.
    If `xpacks/.bin` is missing, stop and report it (`xpm install` is the
    user's call).
 2. Both roots (`cmake --preset` also clones the pinned µOS++ and applies
-   `patches/`; report a patch that does not apply):
+   `patches/<package>/*.patch`, not the `merged/` folders, which are history;
+   report a patch that does not apply, and the warning "not built on the pinned
+   commit": then `build/xpacks` is an old clone, and the build is not valid):
    ```sh
    cmake --preset arm   && cmake --build --preset arm
    cmake --preset riscv && cmake --build --preset riscv
