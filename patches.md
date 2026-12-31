@@ -61,8 +61,9 @@ tree, from upstream:
 The rest is tests and documents (the RISC-V port: `package-lock.json`
 only).
 
-Tests of these pins: both images build; host tests 44/0. No board test yet,
-and none under QEMU (the model made for mmu-pico2-smp-8.x has no PSRAM).
+Tests of these pins: both images build; host tests 44/0. The board
+tests are with the fix below. None under QEMU (the model made for
+mmu-pico2-smp-8.x has no PSRAM).
 
 Fixed on 31 December 2026, a race older than these pins (it caused the
 failed checks under QEMU, on the pins of 30 December too): some code read
@@ -80,8 +81,12 @@ then used that core's entry. Both reads now have interrupts off:
 the kernel lock, and the OS also asks for the thread with other locks held.
 
 Both images build, host tests 44/0. The same change ran in
-mmu-pico2-smp-8.x (ARM root under QEMU, 219/0 in 7 of 7 runs); here it has
-not run on a board or under QEMU yet.
+mmu-pico2-smp-8.x (ARM root under QEMU, 219/0 in 7 of 7 runs).
+
+Board tests with these pins and this fix, 31 December 2026 (PiZero, one
+run each): ARM 471/0/1, RISC-V 469/0/4, the counts of 30 December. The
+race was never seen on the board, so these runs show no regression, not
+that it is gone.
 
 # 0. Upstream, not applied (cortex-m33-pico2, 30 December 2026)
 
