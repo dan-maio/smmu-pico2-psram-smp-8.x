@@ -18,8 +18,8 @@ and common-elf-reader are as below: upstream, their patches not applied.
 
 | Repository | Branch, base | Patches (`patches/<repository>/`) |
 |---|---|---|
-| `micro-os-plus-iii` | `smp-development-8.1`, `1f9ef2d7` | 0001–0008 (as below, ported to 8.1), 0009 |
-| `micro-os-plus-iii-riscv` | `smp-development-8.1`, `2dbf55ba` | 0001–0002 |
+| `micro-os-plus-iii` | `smp-development-8.1`, `1690a007` | 0001–0008 (as below, ported to 8.1), 0009 |
+| `micro-os-plus-iii-riscv` | `smp-development-8.1`, `f8b79200` | 0001–0002 |
 | `micro-os-plus-iii-cortexm` | `smp-development-8.1`, `558b7387` | 0001 |
 | `micro-os-plus-iii-devices-rp2xxx` | `smp`, `45fb301b` (no 8.1 branch) | none |
 
@@ -45,7 +45,38 @@ a free piece of the 32 KB OS heap. The OS heap's out-of-memory hook is
 cleared at start, so `new (std::nothrow)` returns null (the plain `new`
 still ends the system with `bad_alloc`).
 
-Board tests (PiZero): ARM 471/0/1, RISC-V 469/0/4.
+Board tests, on the pins of 30 December (kernel `1f9ef2d7`, RISC-V port
+`2dbf55ba`), PiZero: ARM 471/0/1, RISC-V 469/0/4.
+
+The pins of 31 December 2026: the kernel and the RISC-V port moved to the
+heads of `smp-development-8.1`; the Cortex-M port and the devices package
+have no new commits. The patches apply unchanged. What is new for this
+tree, from upstream:
+- #207: a killed thread is forgotten by what it waited for before its
+  context and its stack are destroyed (`thread_destroy_hook ()` runs
+  earlier);
+- #208: the idle thread tests the list of terminated threads under the
+  lock.
+
+The rest is tests and documents (the RISC-V port: `package-lock.json`
+only).
+
+Tests of these pins: both images build; host tests 44/0. No board test yet,
+and none under QEMU (the model made for mmu-pico2-smp-8.x has no PSRAM).
+
+Known, not fixed in this tree yet (the code is older than these pins; under
+QEMU, checks failed on the pins of 30 December too, and the stop in
+`sleep_for ()` was seen on the new ones): some code reads the core number
+and then that core's entry of a table with interrupts on. A thread
+preempted between the two reads can go on on the other core and then uses
+that core's entry:
+- `current_proc ()`, `app_fatal ()`, `app_unix_exit ()` and
+  `os_cxa_get_globals ()` (`main.cpp`), and `tlb_port_current_space ()`
+  (both ports), with `current_thread_[]`: an app's call can be served for
+  another process, or for none (a false "out of memory" or `EINVAL`);
+- `scheduler::locked ()` of the Cortex-M port, with `lock_state[]`: the
+  kernel's assertion in `sleep_for ()` can fail, and the system stops. The
+  RISC-V port masks interrupts there.
 
 # 0. Upstream, not applied (cortex-m33-pico2, 30 December 2026)
 
