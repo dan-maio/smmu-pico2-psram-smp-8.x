@@ -235,3 +235,14 @@ cmake --preset agy-psram-arm && cmake --build --preset agy-psram-arm # Optional 
      myapp.full myapp-arm.elf
    ```
 4. **Copy `mylib-arm.lib` and `myapp-arm.elf` onto the microSD card** — the loader automatically discovers `mylib-arm.lib` by undefined symbols, links it once in Flash, binds any `Lib → App` callbacks through SRAM veneers, and shares it across every app you build!
+
+---
+
+# 6. Advanced C++20 Example: Multi-Library Dependencies, Templates, Exceptions & µOS++ SMP Threads
+
+In addition to the minimal `-fno-exceptions -fno-rtti` `libdsp` example, **both** repositories (`mmu-pico2-smp-8.x` without PSRAM and `cortex-m33-pico2-smp-8.x` with 8 MB PSRAM) ship a complete **C++20 multi-library, multithreaded, exception-enabled** showcase compiled with `-fexceptions -frtti -fno-pic -r`:
+
+- **`libbroker-<arch>.lib` (Single-Copy Library #1):** Exports a `std::exception` hierarchy with RTTI (`BrokerError` → `RangeError`, `QueueClosedError`), explicit C++20 template instantiations (`broker::BoundedQueue<JobPacket, 16>` and `<JobResult, 16>`) protected by µOS++ `Mutex` + `CondVar` + exception-safe `LockGuard`, and calls back into the active app's `broker::app_validate_job()` via an **Adaptive SRAM Import Veneer**.
+- **`libcompute-<arch>.lib` (Single-Copy Library #2 — depends transitively on `libbroker`):** `agy::reloc` resolves `libcompute → libbroker` **directly in Flash XIP (0 veneers)** so templates and RTTI `_ZTI*` data resolve natively. Exports template `compute::StatsReducer<T>`, virtual `compute::IWorkerTask`, and `run_worker_pool()`, which spawns real **µOS++ IIIe SMP worker threads** (`agy::rtos::Thread`, `Mutex`, `Semaphore`) inheriting the app's `tlb-smmu` ASID/VRAM space.
+- **`app_mt_cpp-<arch>.elf` & `app_mt_cpp2-<arch>.elf`:** Two independent apps sharing the **same single Flash copies** of `libbroker` and `libcompute` (`shlib_links == 2`, zero duplicates!) with different policies (`STRICT-100` vs. `POSITIVE-500`). Throwing `broker::RangeError` from the app **straight back through the tail-jump SRAM veneer into `libbroker`** unwinds `~LockGuard<Mutex>()` cleanly without deadlocking, and worker threads catch exceptions by `const std::exception&` and inspect them via cross-library RTTI `dynamic_cast<const broker::RangeError*>` — using per-thread `__cxa_get_globals`, ARM `.ARM.exidx` (`dl_exidx_register`), and zero-terminated RISC-V DWARF `.eh_frame` (`__register_frame_info`).
+

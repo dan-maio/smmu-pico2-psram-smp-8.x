@@ -32,3 +32,5 @@ cmake --preset agy-arm && cmake --build --preset agy-arm
 # RISC-V Hazard3 SMP (16 MB Flash, 15.5 MB XIP Store, 8 MB PSRAM, 256 MB VRAM)
 cmake --preset agy-riscv && cmake --build --preset agy-riscv
 ```
+
+Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`, plus the C++20 multi-library template/exception/µOS++ SMP modules `libbroker-arm.lib`, `libcompute-arm.lib`, `app_mt_cpp-arm.elf`, `app_mt_cpp2-arm.elf`) onto FAT32 Partition 1 and flash `build/agy-arm/agy-shlib-arm.elf`.
