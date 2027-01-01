@@ -30,9 +30,10 @@ Tags mark board-verified points (`first_dyn_version`, `near_full_dyn`, ...).
 This tree is the µOS++ 8.1 port: branch `smp-8.1`, made from `nemotron`; new
 work goes on it. Remotes: `origin` = `/home/dan/Downloads/GIT/cortex-m33-pico2-smp-8.x.git`
 (local, bare, branch `smp-8.1`); `github` = `dan-maio/smmu-pico2-psram-smp-8.x`,
-**public**, its `main` = this `smp-8.1`. Ask before every commit and push; push
-to `github` only when the user says so (`git push github smp-8.1:main`), after
-checking that the diff holds no password or key.
+**public**, its `main` = this `smp-8.1`. Ask before every commit and push.
+"Push" means both, in the same step: `git push origin smp-8.1` and
+`git push github smp-8.1:main` (another branch keeps its name on both), after
+checking that the diff holds no password or key. Never leave GitHub behind.
 
 ## Layout
 
@@ -196,4 +197,4 @@ with *Implemented ...*.
   (ask which boards are on, one `brd.sh` per board, build every preset
   before flashing, hands off the probe while a run goes, stop after 2
   failed runs). Never blame the card or the board without proof.
-- Ask before commit and push; push only to the local bare origin, never GitHub.
+- Ask before commit and push; a push goes to `origin` and to `github`, both.
