@@ -121,8 +121,9 @@ make -C agy-shlib/tests test
    - **Test 6 (Real ARM & RISC-V `ET_REL` — `libdsp` + 3 apps):** Links `libdsp` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
    - **Test 7 (Real ARM & RISC-V `ET_REL` — Complex C++20 Multi-Lib + Templates + Exceptions + RTTI + µOS++ RTOS):** Verifies transitive `libcompute → libbroker` resolution (**0 veneers** between libs so RTTI `_ZTI*` resolves directly in Flash XIP), ARM `.ARM.exidx` and zero-terminated RISC-V `.eh_frame` registration, Mode A ↔ Mode B upgrade, and **0 B leaked**.
    - **Test 8 (Interactive Shell CLI):** Verifies `help`, `ls [glob]`, `run <short-name>`, concurrent `demo` (Mode B per-ASID), `ps`, `libs`, `mem`, `flash-clear`, microSD `rm <exact>`, `rm *.elf`, and `rm *`, and **0 B leaked**.
-   - **Test 10 (Hardware-Hardening Regressions & Lib→App Data/RTTI):** Verifies automatic Flash cache invalidation across firmware rebuilds (`runtime_abi_id`), transitive relinking when an upstream `.lib` changes on microSD (with and without reboot), **Lib→App mutable variables (`app_var` + concurrent `app_var2` per-ASID isolation) and App RTTI (`app_rtti` / `_ZTI7AppBase`) on BOTH ARM and RISC-V**, warm-reboot persistence, a variable of three pages (`app_var_big`), clean `status::data_import` rejection of a variable that shares its section (`app_var_sec`), the same app three times at once, >20 `.lib` discovery (`kMaxCardLibs = 64`), and internal-SRAM-only NOR Flash programming buffers (never reading from QMI PSRAM).
+   - **Test 10 (Hardware-Hardening Regressions & Lib→App Data/RTTI):** Verifies automatic Flash cache invalidation across firmware rebuilds (`runtime_abi_id`), transitive relinking when an upstream `.lib` changes on microSD (with and without reboot), **Lib→App mutable variables (`app_var` + concurrent `app_var2` per-ASID isolation) and App RTTI (`app_rtti` / `_ZTI7AppBase`) on BOTH ARM and RISC-V**, warm-reboot persistence, a variable of three pages (`app_var_big`), clean `status::data_import` rejection of a variable that shares its section (`app_var_sec`), the same app three times at once, more than 20 `.lib` files on the card, and internal-SRAM-only NOR Flash programming buffers (never reading from QMI PSRAM).
    - **Test 11 (the C++ library and the heap of each app):** 20,000 random steps on two app heaps, the order of static destructors, and `libcxx` linked **once** for two apps and another library, on ARM and RISC-V, with every entry of the RISC-V unwind tables checked and nothing left behind. Then four threads change the same atomic variables of 1, 2, 4 and 8 bytes, and the counters of `std::shared_ptr`.
+   - **Test 12 (`app_stdcpp` in little memory):** the app of the stdc++ package links and loads in the SRAM that a board without PSRAM has.
    - **Test 13 (libraries that need each other):** a ring of three, on ARM and RISC-V: every address that one has of another (variables, type information, `inline` variables), two apps at once, a changed file, a restart, a copy missing from the flash or the card, a power loss at any moment of the link, little memory, and a small flash store.
    - **Test 14 (the sizes of the tables):** 32 libraries with 320 functions and 32 variables for one app, a ring of 16, names of 63 characters, 16 apps, 150 libraries and 150 apps one after the other, little memory, and the number of files that one start opens.
    - **Test 15 and 16 (libraries named in the arguments):** only those files are read, and three libraries that need each other give the same right result for all 16 ways to name them.
@@ -171,7 +172,7 @@ It writes the example modules and the test modules to the main folder of the car
 
 The image of this test is larger than 1 MB, so in this build only, the Flash store starts at `0x10180000` instead of `0x10080000`.
 
-After a restart there is one more check: `app_alpha` must start from the Flash with nothing linked again.
+After a restart there is one more check if `app_alpha` is still in the Flash: it must start with nothing linked again. The test links so many modules that the oldest may have made room.
 
 ---
 
@@ -311,7 +312,9 @@ Immediately after `reset run`, `agy-shlib/core/main.cpp` executes the full end-t
 4. **Cold link & run of `app_beta` & `app_gamma`:** Both reuse the **single Flash copy of `libdsp`** (`shlib_links` stays `1`!), re-pointing SRAM veneers in nanoseconds (`app_beta` prints `avg=-1.00`; `app_gamma` verifies guarded `__agy_unresolved_trap`).
 5. **Second run of `app_alpha` (`WARM CACHE HIT`):** Zero relinks, zero Flash writes; the files are read once to check their CRC-32. Power-cycle the board and even the very first launch after reboot hits the persistent Flash cache immediately!
 
-Sample final status block printed on UART0 (Waveshare RP2350-PiZero ARM, first boot):
+6. **`app_mt_cpp` and `app_mt_cpp2`:** the larger C++ example with two libraries, exceptions and threads, if its files are on the card.
+
+Sample status block on UART0 (Waveshare RP2350-PiZero ARM, first boot, a card with only `libdsp` and its three apps; with all nine files it counts 3 shared libraries and 5 apps):
 
 ```text
 === Agy-ShLib Status (RP2350 + 8 MB QMI PSRAM) ===

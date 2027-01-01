@@ -27,8 +27,11 @@ relocatable files (`-fno-pic -r`), no GOT or PLT.
 | `agy-shlib/core/cpp_runtime.*` | functions exported to modules, `runtime_abi_id()` |
 | `agy-shlib/core/app_heap.*` | a heap and an atexit list for each app |
 | `agy-shlib/core/atomic_rt.*` | `std::atomic` for modules: what the compiler does not do inline |
+| `agy-shlib/core/wait_list.*` | waiting threads of all modules (`std::atomic::wait`, semaphores) |
+| `agy-shlib/core/{timed_wait,tlb_tables,rt_memory}.hpp` | waits that do not end too early; page tables taken at the load; `new` and `vmalloc` of apps |
 | `agy-shlib/core/agy_shell.*` | shell on UART0 |
 | `agy-shlib/libcxx/` | the standard C++ library as `libcxx-<isa>.lib`: `symbols.txt` (what it gives), `mk_libcxx.py` |
+| `agy-shlib/stdcpp/` | the StateOS stdc++ package, unchanged |
 | `agy-shlib/loader/` | `agy_reloc.*` (linking, caches), `veneer_emit.hpp` |
 | `agy-shlib/examples/` | `libdsp`, `libbroker`, `libcompute`, five apps |
 | `agy-shlib/tests/` | PC tests, `qemu/`, `board/`, `modules/` |
@@ -167,11 +170,11 @@ already holds the same modules in its flash gives the restart number on the firs
 - A fault gets a PC test that fails before the fix and passes after it.
 - Ask before commit and before push. "Push" means both `origin` (local) and
   `github`, in the same step: never leave GitHub behind.
-- After a change, correct the four documents from the code and from the measured
+- After a change, correct the five documents (`cpp-agy`, `agy-shlib/README.md` too) from the code and from the measured
   results, then rebuild only the PDFs whose `.md` or diagram changed:
 
 ```sh
-for f in aby-summary agy-shared-lib readme-agy-shared; do
+for f in cpp-agy aby-summary agy-shared-lib readme-agy-shared; do
   pandoc $f.md -o $f.pdf --from=markdown --pdf-engine=typst \
     --template=docs/pdf-style.typ --toc --toc-depth=2 --resource-path=".:docs:."; done
 ```
