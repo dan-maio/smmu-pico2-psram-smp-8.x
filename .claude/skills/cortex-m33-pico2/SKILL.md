@@ -57,7 +57,13 @@ checking that the diff holds no password or key.
 ## µOS++ 8.1: pins and rules
 
 - `scripts/clone-deps.sh` pins the commits (kernel `3bb1a342`, Cortex-M port
-  `734dcbe3`, RISC-V port `a94c1336`), those of the suite.
+  `734dcbe3`, RISC-V port `a94c1336`), those of the suite. On 2027-01-01
+  the six images of both projects were byte for byte the same without patches as
+  with them, and the board runs passed: PiZero Arm 471 / 0 (1 skip), RISC-V
+  469 / 0 (4 skips).
+- **The branch `agy-tlb-smmu-shared-8.x`** was made before that change, so its
+  build still applies six patches until `smp-8.1` is merged into it; then delete
+  `build/xpacks` once. Do not switch, edit or merge it without asking.
 - **A patch that µOS++ takes in** moves to `patches/<package>/merged/`, in the
   same commit as the pin that holds it: applied twice, or not at all, the build
   is wrong. Do not delete it. To check: the pinned commit's `include/`, `src/` and
@@ -151,7 +157,7 @@ make -C tests/rp2350-unix-mixt/host test     # apps/libraries on Linux
   (and `--test`), and to paste the output. `shell.sh` picks the XV-Link when
   two probes are connected; `--dev` chooses another port.
 - Expected on the PiZero with `--all`: self-test ARM 471 (1 skip), RISC-V 469 (4 skips), 0 failed
-  (28 December 2026; the same on µOS++ 8.1 with the race fix, 31 December); `mux.py` 19/19; `test-shell.py` 46/46 (25 December). The RISC-V
+  (28 December 2026; the same on µOS++ 8.1 with the race fix, 31 December, and without patches, 1 January 2027); `mux.py` 19/19; `test-shell.py` 46/46 (25 December). The RISC-V
   boot self-test takes 5 to 6 minutes.
 - Take the user's reported results as given; don't ask for numbers again.
 - The OS must work without a probe attached: no design may depend on SWD.
