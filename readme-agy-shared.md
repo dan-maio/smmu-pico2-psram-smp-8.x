@@ -116,18 +116,19 @@ make -C agy-shlib/tests test
 1. **Native Linux C++ reciprocal virtual & multithreaded C++20 demos:**
    - `native_alpha` / `native_beta`: `libdsp.so` + `AlphaFilter` (`avg=7.50`) / `BetaFilter` (`avg=-1.00`).
    - `native_mt_cpp` / `native_mt_cpp2`: multi-library `libcompute.so → libbroker.so` with `BoundedQueue<T, 16>`, `StatsReducer<float/int32_t>`, cross-library `broker::RangeError` exceptions + RTTI `dynamic_cast`, and concurrent worker threads (`mean=37.00` and `mean=135.00`).
-2. **Integration suite (`test_agy_loader`) — 495 assertions, 0 failures:**
+2. **Integration suite (`test_agy_loader`) — 651 assertions, 0 failures:**
    - **Test 1–5:** Tiered `mem_mgr` (Tier 0 SRAM + Tier 1 PSRAM + elastic TLB frames), `sd_fat_cache` LRU cache, `flash_store` CRC-32 dual-copy persistence, and `sym_index` ODR weak/strong rules.
    - **Test 6 (Real ARM & RISC-V `ET_REL` — `libdsp` + 3 apps):** Links `libdsp` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
    - **Test 7 (Real ARM & RISC-V `ET_REL` — Complex C++20 Multi-Lib + Templates + Exceptions + RTTI + µOS++ RTOS):** Verifies transitive `libcompute → libbroker` resolution (**0 veneers** between libs so RTTI `_ZTI*` resolves directly in Flash XIP), ARM `.ARM.exidx` and zero-terminated RISC-V `.eh_frame` registration, Mode A ↔ Mode B upgrade, and **0 B leaked**.
    - **Test 8 (Interactive Shell CLI):** Verifies `help`, `ls [glob]`, `run <short-name>`, concurrent `demo` (Mode B per-ASID), `ps`, `libs`, `mem`, `flash-clear`, microSD `rm <exact>`, `rm *.elf`, and `rm *`, and **0 B leaked**.
    - **Test 10 (Hardware-Hardening Regressions & Lib→App Data/RTTI):** Verifies automatic Flash cache invalidation across firmware rebuilds (`runtime_abi_id`), transitive relinking when an upstream `.lib` changes on microSD (with and without reboot), **Lib→App mutable variables (`app_var` + concurrent `app_var2` per-ASID isolation) and App RTTI (`app_rtti` / `_ZTI7AppBase`) on BOTH ARM and RISC-V**, warm-reboot persistence, a variable of three pages (`app_var_big`), clean `status::data_import` rejection of a variable that shares its section (`app_var_sec`), the same app three times at once, >20 `.lib` discovery (`kMaxCardLibs = 64`), and internal-SRAM-only NOR Flash programming buffers (never reading from QMI PSRAM).
    - **Test 11 (the C++ library and the heap of each app):** 20,000 random steps on two app heaps, the order of static destructors, and `libcxx` linked **once** for two apps and another library, on ARM and RISC-V, with every entry of the RISC-V unwind tables checked and nothing left behind. Then four threads change the same atomic variables of 1, 2, 4 and 8 bytes, and the counters of `std::shared_ptr`.
+   - **Test 13 (libraries that need each other):** a ring of three, on ARM and RISC-V: every address that one has of another (variables, type information, `inline` variables), two apps at once, a changed file, a restart, a copy missing from the flash or the card, a power loss at any moment of the link, little memory, and a small flash store.
 
 Look for the final summary line:
 
 ```text
-  Agy-ShLib Test Suite: 495 passed, 0 failed
+  Agy-ShLib Test Suite: 651 passed, 0 failed
 ```
 
 ## 4.2 Live ARM Cortex-M33 Hardware-Emulation Tests in QEMU (`qemu-test`)
@@ -141,8 +142,8 @@ make -C agy-shlib/tests qemu-test
 Expected output:
 
 ```text
-  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 43 passed, 0 failed
-  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 45 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 47 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 49 passed, 0 failed
 ```
 
 ## 4.3 Optional On-Board Self-Test Firmware (`-DAGY_BOARD_TEST=ON`)
@@ -163,8 +164,8 @@ It writes the example modules and 14 test modules to the main folder of the card
 
 | ISA | First start | After a restart | Main stack never used (of 12,288 B) |
 |---|---|---|---:|
-| ARM | 43 passed, 0 failed | 44 passed, 0 failed | 7,732 B |
-| RISC-V | 42 passed, 0 failed | 43 passed, 0 failed | 5,296 B |
+| ARM | 47 passed, 0 failed | 48 passed, 0 failed | 8,028 B |
+| RISC-V | 46 passed, 0 failed | 47 passed, 0 failed | 5,408 B |
 
 The image of this test is larger than 1 MB, so in this build only, the Flash store starts at `0x10180000` instead of `0x10080000`.
 
@@ -198,8 +199,8 @@ Each build produces **both** the bootable RP2350 firmware `.elf` **and** the SD-
 
 | Preset | Firmware ELF | SD-Card Folder (`*.lib`, `*.elf`) | `.text` Size | Tier 0 SRAM Arena | Tier 1 PSRAM |
 |---|---|---|---:|---:|---:|
-| `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 211,640 B | **360 KB** (90 frames) | **8 MB** (256 MB VRAM) |
-| `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 253,578 B | **336 KB** (84 frames) | **8 MB** (256 MB VRAM) |
+| `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 213,008 B | **360 KB** (90 frames) | **8 MB** (256 MB VRAM) |
+| `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 254,786 B | **336 KB** (84 frames) | **8 MB** (256 MB VRAM) |
 
 Each `sdcard/` directory contains **nine** pure-relocation (`ET_REL`) modules (where `<arch>` is `arm` or `riscv`):
 
@@ -357,6 +358,8 @@ You can author and deploy your own single-copy shared libraries and apps straigh
 10. **Small stacks:** 8 KB for an app, 6 KB for an `agy::rtos::Thread` unless it asks for more. Put big data in `agy_vmalloc()`.
 
 11. **`std::atomic`** works between threads on both cores, in apps and libraries: 1, 2 and 4 bytes with the processor's instructions, 8 bytes and more with a mutex in the firmware (never in an interrupt). In a library each access is a trap, so it is slow. Memory in the PSRAM is not safe for it: use a global variable or the stack.
+
+12. **Libraries may need each other** (up to 8 in a ring): functions, variables, classes and exceptions work in all directions. Do not use an object of another library of the ring in the constructor of a global object. If one file changes, all of them are linked again.
 
 The reasons for these limits are in `cpp-agy.md`, section 5.
 
