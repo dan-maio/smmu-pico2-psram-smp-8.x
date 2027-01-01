@@ -125,6 +125,10 @@ Run the first line, then the second, for each ISA. About one to two minutes each
 |---|---|---|---|---|
 | PiZero | `pizero` | `0416:5951` (XV-Link) | 52 / 0, then 52 / 0 | 51 / 0, then 51 / 0 |
 
+The count stays at 0 / 0 for more than 30 s: the card does not answer (UART:
+`tlb_sd_init failed (rc=-10)`; later 1 / 1, `card mounted`). Do not run it again:
+ask to push the card in again and to take the power off, the probe too.
+
 (Passed / failed on 1 January 2027: first start, then after a restart. A board that
 already holds the same modules in its flash gives the restart number on the first start too.)
 
