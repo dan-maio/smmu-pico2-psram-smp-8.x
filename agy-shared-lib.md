@@ -544,8 +544,8 @@ At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory
 | **ARM Cortex-M33 SMP (`agy-arm`)** | **185.2 KB** Flash (`__flash_image_end = 0x1002E4F0`, leaving **15.5 MB** XIP store); **372 KB** (`93` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20023000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
 | **RISC-V Hazard3 SMP (`agy-riscv`)** | **224.0 KB** Flash (`__flash_image_end = 0x10038008`, leaving **15.5 MB** XIP store); **348 KB** (`87` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20029000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
 | **Host + Cross-ISA + 8 MB PSRAM Test Suite (`make -C agy-shlib/tests test`)** | **372 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals (`ALPHA` 7.50, `BETA` -1.00), real ARM & RISC-V `ET_REL` single-copy `libdsp` (`shlib_links = 1` across 3 apps + warm hit with 0 Flash writes), `avg_probes = 1.01` / `1.09`, SD cache hit rate **98.5% / 98.3%**, and **Test 7** (8 MB PSRAM + 256 MB VRAM `0x6F001000` / `0x6F000000` Mode B veneers + zero SRAM/PSRAM leaks) |
-| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **24 passed, 0 failed** (SRAM only), **26 passed, 0 failed** (8 MB PSRAM) |
-| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | Each **22 passed, 0 failed** on the first start and **23 passed, 0 failed** after a restart; main stack (12,288 B) never used: 8,300 B on ARM, 5,520 B on RISC-V |
+| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **25 passed, 0 failed** (SRAM only), **27 passed, 0 failed** (8 MB PSRAM) |
+| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | Each **23 passed, 0 failed** on the first start and **24 passed, 0 failed** after a restart; main stack (12,288 B) never used: 8,300 B on ARM, at least 5,376 B on RISC-V |
 
 ## 8.3 Minimal Tiered Allocator API (`core/mem_mgr.hpp`)
 

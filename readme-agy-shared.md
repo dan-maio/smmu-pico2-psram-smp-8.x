@@ -141,8 +141,8 @@ make -C agy-shlib/tests qemu-test
 Expected output:
 
 ```text
-  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 24 passed, 0 failed
-  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 26 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 25 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 27 passed, 0 failed
 ```
 
 ## 4.3 Optional On-Board Self-Test Firmware (`-DAGY_BOARD_TEST=ON`)
@@ -155,14 +155,14 @@ cmake --preset agy-arm -DAGY_BOARD_TEST=ON
 cmake --build --preset agy-arm
 ```
 
-It writes the example modules and 6 test modules to the main folder of the card (**files with the same names are replaced**) and removes the 6 test modules at the end. It takes about half a minute. Flash `build/<preset>/agy-shlib-<arch>.elf` as in section 7.2; the last line on UART0 gives the result.
+It writes the example modules and 8 test modules to the main folder of the card (**files with the same names are replaced**) and removes the 8 test modules at the end. It takes about half a minute. Flash `build/<preset>/agy-shlib-<arch>.elf` as in section 7.2; the last line on UART0 gives the result.
 
 **Measured on the Waveshare RP2350-PiZero (8 MB PSRAM), 1 January 2027:**
 
 | ISA | First start | After a restart | Main stack never used (of 12,288 B) |
 |---|---|---|---:|
-| ARM | 22 passed, 0 failed | 23 passed, 0 failed | 8,300 B |
-| RISC-V | 22 passed, 0 failed | 23 passed, 0 failed | 5,520 B |
+| ARM | 23 passed, 0 failed | 24 passed, 0 failed | 8,300 B |
+| RISC-V | 23 passed, 0 failed | 24 passed, 0 failed | 5,376 B |
 
 After a restart there is one more check: `app_alpha` must start from the Flash with nothing linked again.
 
@@ -419,6 +419,7 @@ The same `Agy-ShLib` design and `.lib`/`.elf` binary format run across both repo
 
 - **`aby-summary.md` / `aby-summary.pdf`** — Plain-English explanation of **why**, **how**, and **how to use** `Agy-ShLib` (covering both with-PSRAM and without-PSRAM designs with concrete examples).
 - **`agy-shared-lib.md` / `agy-shared-lib.pdf`** — Complete technical specification, architecture diagrams (`docs/figures/agy_shared_lib/01..05*.svg`), and deep dive into `libtlb_smmu`, `agy::reloc`, Adaptive SRAM Veneers, and 8 MB PSRAM partitioning.
+- **`cpp-agy.md` / `cpp-agy.pdf`** — How to write a new C++ test, step by step, and why the limits for modules exist.
 - **`agy-shlib/README.md`** — Concise developer quick-reference inside `agy-shlib/`.
 
 ## Regenerating This PDF
