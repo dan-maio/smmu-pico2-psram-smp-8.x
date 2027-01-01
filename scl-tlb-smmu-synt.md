@@ -160,7 +160,7 @@ build artifacts win; the main reconciliations are listed at the end.
 | µOS++ heap | 32,768 B at `0x200716E8`–`0x200796E8` (peak ~30.3 KB) | 49,456 B (`0x2006DED0`–`0x2007A000`, 12 KB main-thread stack from it; peak 48,748 B) | Thread stacks and kernel `new`; RISC-V link asserts ≥ 48 KB |
 | boot stack / irq stack | 8,192 B boot stack (`0x200796E8`–`0x2007B6E8`) | 8 KB irq + 8 KB boot = 16 KB (`0x20069ED0`–`0x2006DED0`) | Fixed stacks |
 | spare before top reserve | ~2,328 B to `0x2007C000` | none separately; heap is the remainder | Limited room for enlarging pool/frames |
-| top reserve | 16 KB `0x2007C000`–`0x20080000`: `rv_sup` 8 KB slot (uses 6,144 B), 4 KB gap, mailbox 1 KB at `0x2007F000`, 3 KB guest stack | 24 KB `0x2007A000`–`0x20080000`: `arm_sup` 20 KB slot (uses 20,220 B), mailbox 1 KB, 3 KB guest stack | Guest supervisor and Core 0↔Core 1 RPC |
+| top reserve | 16 KB `0x2007C000`–`0x20080000`: `rv_sup` 8 KB slot (uses 6,144 B), 4 KB gap, mailbox 1 KB at `0x2007F000`, 3 KB guest stack | 24 KB `0x2007A000`–`0x20080000`: `arm_sup` 20 KB slot (uses 20,232 B), mailbox 1 KB, 3 KB guest stack | Guest supervisor and Core 0↔Core 1 RPC |
 | top 8 KB | `0x20080000`–`0x20081FFF` unused | same | untouched |
 
 ![SRAM map: ARM and RISC-V roots](docs/figures/mem-sram.svg){width=100%}
@@ -750,7 +750,7 @@ differences are a small set of names and a few startup/launch details:
 | Kernel cores | 2 × Cortex-M33 | 2 × Hazard3 RV32 |
 | `ARCHSEL` normal | `0x0` (Arm + Arm) | `0x3` (RV + RV) |
 | `ARCHSEL` with guest | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
-| Guest supervisor | `rv_sup.bin` 6,144 B at `0x2007C000`; its C++ runtime `rv_sup_xip.bin` 38,320 B at `0x103F0000` | `arm_sup.bin` 20,220 B at `0x2007A000` |
+| Guest supervisor | `rv_sup.bin` 6,144 B at `0x2007C000`; its C++ runtime `rv_sup_xip.bin` 38,320 B at `0x103F0000` | `arm_sup.bin` 20,232 B at `0x2007A000` |
 | Kernels' hot code/Data | `.text`/rodata XIP from Flash; `.data`, hot MMU code, PSRAM init, SRAM flash writer in SRAM | same pattern (XIP from Flash; hot code/data in SRAM) |
 | Native apps | `*-arm.elf` | `*-riscv.elf` |
 | Guest apps | `*-riscv.elf` | `*-arm.elf` |
@@ -1349,7 +1349,7 @@ the code/build values:
 | "ARM root kernel runs from SRAM" | Both roots execute kernel `.text`/rodata from Flash XIP; only hot `libtlb_smmu` code, `.psram_ram`, flash writer/hot data are copied to SRAM |
 | "32 VMAs per address space" | **85 VMAs** (one 2 KB PSRAM table); `TLB_MAX_VMAS` derives from table size |
 | "32 frames / 64 KB fixed frame pool" | Arena is **388 KB / 97 frames** ARM, **344 KB / 86 frames** RISC-V |
-| "rv_sup 5,404 B / arm_sup 18,740 B" | Current binaries: `rv_sup.bin` **6,144 B** (SRAM) + `rv_sup_xip.bin` **38,320 B**; `arm_sup.bin` **20,220 B** |
+| "rv_sup 5,404 B / arm_sup 18,740 B" | Current binaries: `rv_sup.bin` **6,144 B** (SRAM) + `rv_sup_xip.bin` **38,320 B**; `arm_sup.bin` **20,232 B** |
 | "process entry 900 B always / VRAM tables in SRAM" | **896 B ARM / 848 B RISC-V**; L1/VMA/L2 tables are in the 512 KB PSRAM pool, allocated lazily |
 | "fixed 16-entry atexit table" | Dynamic list nodes from the app's heap (40-handler self-test); no 16 cap |
 | "guest heap fixed / only ARM grows" | Native heap grows up to 7 regions; guest heap grows up to 4 regions via `RV_RPC_HEAP_GROW` |

@@ -70,7 +70,7 @@ The swap bitmap (32 KB for a 1 GB swap, 1 bit per 4 KB) is no longer in SRAM:
 the port reserves it at the top of PSRAM at boot (§5.6). The RISC-V root is
 the same with a 216 KB pool (its `s_sram` arena is 344 KB), the µOS++ heap as
 the rest (49,456 B with the 12 KB main-thread stack, peak 48,748 B over the
-`--all` self-test), and `arm_sup` (20,220 B in a 20 KB slot) at the top.
+`--all` self-test), and `arm_sup` (20,232 B in a 20 KB slot) at the top.
 
 **So, of about 500 KB, the big allocations are**: the shared SRAM arena
 388 / 344 KB (`frames_kb` 128 + pool 260 / 216 KB; the TLB keeps a 64 KB
