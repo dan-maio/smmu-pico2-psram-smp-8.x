@@ -263,7 +263,7 @@ with its common-elf-reader submodule at `6dce250`; both hold what
 | `micro-os-plus-iii` | `smp-development-8.1`, `3bb1a342` | `micro-os-plus::iii`: the kernel; plus the board files in its `tests/platforms/` | both roots |
 | `micro-os-plus-iii-cortexm` | `smp-development-8.1`, `734dcbe3` | `micro-os-plus::cortexm-rp2350`: the Cortex-M33 port, RP2350 variant | ARM root |
 | `micro-os-plus-iii-devices-rp2xxx` | `smp`, `45fb301` (it has no 8.1 branch) | `micro-os-plus::soc-rp2350`: the RP2350 CMSIS device headers, `system_rp2350.c` | ARM root |
-| `micro-os-plus-iii-riscv` | `smp-development-8.1`, `a94c1336` | `micro-os-plus::riscv`: the RISC-V port | RISC-V root |
+| `micro-os-plus-iii-riscv` | `smp-development-8.1`, `b3df38b3` | `micro-os-plus::riscv`: the RISC-V port | RISC-V root |
 
 History (cortex-m33-pico2, no longer used here): kernel `smp-2026-11-27`
 `3824ea3c`, ports `smp` `c515893` / `b524aa7`, the patches upstream.

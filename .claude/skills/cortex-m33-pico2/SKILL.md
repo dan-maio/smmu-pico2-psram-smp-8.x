@@ -58,7 +58,8 @@ checking that the diff holds no password or key. Never leave GitHub behind.
 ## µOS++ 8.1: pins and rules
 
 - `scripts/clone-deps.sh` pins the commits (kernel `3bb1a342`, Cortex-M port
-  `734dcbe3`, RISC-V port `a94c1336`), those of the suite. On 2027-01-01
+  `734dcbe3`, RISC-V port `b3df38b3`, with `hrclock` fixed on
+  core 1), those of the suite. On 2027-01-01
   the six images of both projects were byte for byte the same without patches as
   with them, and the board runs passed: PiZero Arm 471 / 0 (1 skip), RISC-V
   469 / 0 (4 skips).

@@ -66,8 +66,9 @@ Sizes on 1 January 2027: Arm 173,744 B text, 392 KB arena (98 frames); RISC-V 21
 - Never take newlib's `strtod`/`strtof` (memory pool shared by threads, never freed):
   ours are in `libcxx/glue.cpp`. `printf` of a `double` uses that pool too:
   `s_double_mtx` in `cpp_runtime.cpp` lets one thread at a time do it.
-- `agy_time_us()` (both C++ clocks) reads a counter that both cores share. Not
-  `os::rtos::hrclock` on RISC-V: on core 1 it can go back by one tick.
+- `agy_time_us()` (both C++ clocks) reads a counter that both cores share. Before
+  the port's `b3df38b` (1 January 2027), `os::rtos::hrclock` on RISC-V could go
+  back by one tick on core 1.
 - `std::thread`, `std::mutex` ...: `libcxx/include/agy_gthr.h` (functions for the headers),
   `bits/c++config.h` (switches them on), `mutex` (own `call_once`), `glue.cpp` (the library's
   part). `std::thread` has 8 KB of stack.

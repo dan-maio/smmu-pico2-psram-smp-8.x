@@ -167,8 +167,8 @@ It writes the example modules and the test modules to the main folder of the car
 
 | ISA | First start | After a restart | Main stack never used (of 12,288 B) |
 |---|---|---|---:|
-| ARM | 52 passed, 0 failed | 52 passed, 0 failed | 5,732 B |
-| RISC-V | 51 passed, 0 failed | 51 passed, 0 failed | 5,088 B |
+| ARM | 52 passed, 0 failed | 52 passed, 0 failed | 5,604 B |
+| RISC-V | 51 passed, 0 failed | 51 passed, 0 failed | 5,008 B |
 
 The image of this test is larger than 1 MB, so in this build only, the Flash store starts at `0x10180000` instead of `0x10080000`.
 
