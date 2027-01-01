@@ -201,7 +201,7 @@ Each build produces **both** the bootable RP2350 firmware `.elf` **and** the SD-
 | `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 211,640 B | **360 KB** (90 frames) | **8 MB** (256 MB VRAM) |
 | `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 253,578 B | **336 KB** (84 frames) | **8 MB** (256 MB VRAM) |
 
-Each `sdcard/` directory contains **eight** pure-relocation (`ET_REL`) modules (where `<arch>` is `arm` or `riscv`):
+Each `sdcard/` directory contains **nine** pure-relocation (`ET_REL`) modules (where `<arch>` is `arm` or `riscv`):
 
 - **Minimal `-fno-exceptions -fno-rtti` reciprocal virtual demo:**
   - `libdsp-<arch>.lib` — single-copy shared library (~2.8 KB) exporting `dsp::Pipeline` and importing `app::IHostService`
@@ -210,6 +210,8 @@ Each `sdcard/` directory contains **eight** pure-relocation (`ET_REL`) modules (
   - `libbroker-<arch>.lib` — single-copy shared library exporting `std::exception` hierarchy (`BrokerError`, `RangeError`, `QueueClosedError`), explicit template `BoundedQueue<T, 16>` (protected by µOS++ `Mutex` + `CondVar` + `LockGuard`), and late-bound app callback `broker::app_validate_job` (which throws `RangeError` back through the Adaptive SRAM Veneer while `~LockGuard()` cleanly unlocks the mutex!)
   - `libcompute-<arch>.lib` — single-copy shared library **transitively depending on `libbroker`** (direct Flash XIP link, 0 veneers), exporting template `StatsReducer<T>`, virtual `IWorkerTask`, and multi-threaded µOS++ SMP `run_worker_pool()` (`Thread`, `Mutex`, `Semaphore`, cross-lib `dynamic_cast<const broker::RangeError*>`)
   - `app_mt_cpp-<arch>.elf` & `app_mt_cpp2-<arch>.elf` — two independent apps sharing the **same single Flash copies** of `libbroker` and `libcompute` with distinct policies (`STRICT-100` vs. `POSITIVE-500`) and concurrent µOS++ worker threads over 256 MB `tlb_vmalloc` VRAM
+- **The standard C++ library:**
+  - `libcxx-<arch>.lib` — one copy for all apps and libraries that use `std::` (`cpp-agy.md`, section 5.5)
 
 ---
 
