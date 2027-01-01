@@ -105,6 +105,7 @@ Both apps and shared libraries use the exact `-fno-pic -r` partial-link toolchai
 | **C++ Virtuals (lean)** | `-std=gnu++20 -fno-exceptions -fno-rtti -fno-threadsafe-statics` (minimal footprint; vtables & virtual dispatch work in full) | Same; use `-fexceptions -frtti` instead if exceptions/RTTI are wanted (on RISC-V, leave out `-fno-unwind-tables`) |
 
 - **The standard C++ library** is one more shared library, `libcxx-{arm,riscv}.lib`, which `agy-shlib/libcxx/mk_libcxx.py` takes from the compiler's `libstdc++`, `libc` and `libm` (list: `symbols.txt`). It never has a second copy of what the firmware exports. Modules that use it are built without `-ffreestanding`. Each app has its own heap (`core/app_heap.*`), which the loader gives back with the app. Rules: `readme-agy-shared.md`, section 8.1.
+- **`std::atomic`** in modules: what the compiler does not do inline is a call to the firmware (`core/atomic_rt.*`). On ARM, `tlb_mpu_install()` marks the SRAM shareable, or the inline `LDREX`/`STREX` of one core would not see the other core. Limits: `cpp-agy.md`, section 5.6.
 - **`-mlong-calls` (ARM)** ensures every cross-module call compiles to a 32-bit `R_ARM_ABS32` literal load + `blx` (or `MOVW`/`MOVT`), reaching freely between Flash (`0x10xxxxxx`), SRAM veneers (`0x20xxxxxx`), and VRAM (`0x61xxxxxx`).
 - **`-mcmodel=medany -mno-relax` (RISC-V)** ensures every cross-module reference uses `auipc` + `addi`/`jalr` (±2 GB range) without linker relaxation.
 - **`agy_et_rel.ld` + `--force-group-allocation`** collapses C++ COMDAT/template sections well under `MAX_SECTIONS = 64`.
@@ -544,9 +545,9 @@ At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory
 |---|---|
 | **ARM Cortex-M33 SMP (`agy-arm`)** | **186.8 KB** Flash (`__flash_image_end = 0x1002EB60`, leaving **15.5 MB** XIP store); **372 KB** (`93` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20023000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
 | **RISC-V Hazard3 SMP (`agy-riscv`)** | **225.6 KB** Flash (`__flash_image_end = 0x10038638`, leaving **15.5 MB** XIP store); **348 KB** (`87` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20029000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
-| **Host + Cross-ISA + 8 MB PSRAM Test Suite (`make -C agy-shlib/tests test`)** | **410 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals (`ALPHA` 7.50, `BETA` -1.00), real ARM & RISC-V `ET_REL` single-copy `libdsp` (`shlib_links = 1` across 3 apps + warm hit with 0 Flash writes), `avg_probes = 1.01` / `1.09`, SD cache hit rate **98.5% / 98.3%**, and **Test 7** (8 MB PSRAM + 256 MB VRAM `0x6F001000` / `0x6F000000` Mode B veneers + zero SRAM/PSRAM leaks) |
+| **Host + Cross-ISA + 8 MB PSRAM Test Suite (`make -C agy-shlib/tests test`)** | **417 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals (`ALPHA` 7.50, `BETA` -1.00), real ARM & RISC-V `ET_REL` single-copy `libdsp` (`shlib_links = 1` across 3 apps + warm hit with 0 Flash writes), `avg_probes = 1.01` / `1.09`, SD cache hit rate **98.5% / 98.3%**, and **Test 7** (8 MB PSRAM + 256 MB VRAM `0x6F001000` / `0x6F000000` Mode B veneers + zero SRAM/PSRAM leaks) |
 | **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **30 passed, 0 failed** (SRAM only), **32 passed, 0 failed** (8 MB PSRAM) |
-| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | Each **27 passed, 0 failed** on the first start and **28 passed, 0 failed** after a restart; main stack (12,288 B) never used: 8,052 B on ARM, 5,520 B on RISC-V |
+| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | ARM **28 passed, 0 failed** on the first start and **29 passed, 0 failed** after a restart, RISC-V **27** and **28**; main stack (12,288 B) never used: 7,956 B on ARM, 5,472 B on RISC-V |
 
 ## 8.3 Minimal Tiered Allocator API (`core/mem_mgr.hpp`)
 

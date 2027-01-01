@@ -618,6 +618,8 @@ extern "C"
     tc.window_base = cfg->window_base ? cfg->window_base : 0x60000000u;
     tc.window_size = cfg->window_size ? cfg->window_size : TLB_MAX_WIN; /* 256 MB */
     tc.mpu_region  = 0u;
+    tc.shared_base = 0x20000000u;
+    tc.shared_size = 0x82000u;
     tc.frames      = cfg->frames;
     tc.nframes     = cfg->nframes;
 

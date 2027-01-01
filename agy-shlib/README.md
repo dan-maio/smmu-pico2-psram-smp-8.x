@@ -43,4 +43,4 @@ Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`,
 cmake --preset agy-arm -DAGY_BOARD_TEST=ON && cmake --build --preset agy-arm
 ```
 
-The modules are inside this firmware: it writes them to the card, runs them and prints the result on UART0. RP2350-PiZero, 1 January 2027, ARM and RISC-V: 27 passed, 0 failed; after a restart 28 passed, 0 failed. Details, and the rules for libraries: [`../readme-agy-shared.md`](../readme-agy-shared.md), sections 4.3 and 8.1.
+The modules are inside this firmware: it writes them to the card, runs them and prints the result on UART0. RP2350-PiZero, 1 January 2027, 0 failed: ARM 28 passed, after a restart 29; RISC-V 27, then 28. Details, and the rules for libraries: [`../readme-agy-shared.md`](../readme-agy-shared.md), sections 4.3 and 8.1.
