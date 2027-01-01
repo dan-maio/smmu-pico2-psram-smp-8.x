@@ -90,7 +90,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | **Root** | The ISA the OS kernel runs on, on **both** cores, most of the time |
 | **Native app** | An app built for the root's ISA. It runs as normal OS threads, on either core |
 | **Guest app** | An app built for the other ISA. It runs only on Core 1, after Core 1 has been switched |
-| **Guest supervisor** | Small resident monitor loaded onto Core 1 when Core 1 switches ISA: `rv_sup` 6,144 B in SRAM + `rv_sup_xip` 38,320 B in flash at `0x103F0000` (ARM root), or `arm_sup` 20,220 B in a 20 KB slot (RISC-V root). It runs guest apps and forwards syscalls/VRAM traps to Core 0 over the mailbox |
+| **Guest supervisor** | Small resident monitor loaded onto Core 1 when Core 1 switches ISA: `rv_sup` 6,144 B in SRAM + `rv_sup_xip` 38,320 B in flash at `0x103F0000` (ARM root), or `arm_sup` 20,232 B in a 20 KB slot (RISC-V root). It runs guest apps and forwards syscalls/VRAM traps to Core 0 over the mailbox |
 | **`ARCHSEL`** | The register (`0x40120158`) that chooses the ISA of each socket at its next reset. Bit 0 = Core 0, bit 1 = Core 1; `0` = Arm, `1` = RISC-V. `ARCHSEL_STATUS` (`0x4012015C`) shows what is running now |
 | **µOS++ IIIe SMP** | The real-time kernel. "SMP" means one shared list of ready threads, served by both cores |
 | **Unpinned** | A thread may run on any core (`AFF=0+1` in `ps`). In this OS **no thread is ever pinned** |
@@ -110,7 +110,7 @@ reset the probe's internal UART ring buffer automatically on open (Section 6.5.8
 | `ARCHSEL` with a guest app running | `0x2` (Core 1 = RISC-V) | `0x1` (Core 1 = Arm) |
 | Native apps | ARM `.elf` (`*-arm.elf`, `e_machine` 40) | RISC-V `.elf` (`*-riscv.elf`, `e_machine` 243) |
 | Guest apps | RISC-V `.elf` (`*-riscv.elf`) | ARM `.elf` (`*-arm.elf`) |
-| Guest supervisor | `rv_sup.bin`, 6,144 B, at `0x2007C000`, and `rv_sup_xip.bin`, 38,320 B, in flash at `0x103F0000` (the C/C++ runtime of RISC-V guests) | `arm_sup.bin`, 20,220 B (with the C++ runtime of ARM guests), at `0x2007A000` |
+| Guest supervisor | `rv_sup.bin`, 6,144 B, at `0x2007C000`, and `rv_sup_xip.bin`, 38,320 B, in flash at `0x103F0000` (the C/C++ runtime of RISC-V guests) | `arm_sup.bin`, 20,232 B (with the C++ runtime of ARM guests), at `0x2007A000` |
 | Wake-up between cores (IPI) | SIO FIFO interrupt | CLINT `msip` software interrupt |
 | Shell prompt | `rp2350-arm:/# ` | `rp2350-riscv:/# ` |
 | Banner line | `RP2350-UnixLite -- ARM ROOT (2x ARM Cortex-M33, 250 MHz)` | `RP2350-UnixLite -- RISC-V ROOT (2x Hazard3 RV32, 250 MHz)` |
@@ -789,6 +789,11 @@ libraries). Its supervisor does it, with what fits in its small SRAM:
   `flash_map`) it checks, and ends it with -99; those Core 0 uses (files, pipes, `shm_*`,
   `flash_map` names, `vread`/`vwrite` buffers) Core 0 checks, and ends it with -9. The
   runtime's own messages (`rt_fatal`) are copied to the task's stack first.
+- `arm_sup` drops the privilege with `msr control`, then an `isb` and the branch into the
+  app. It may not run its own code any more, so the branch faults and the fault handler
+  makes it. An interrupt right after the `msr` returns to the `isb` without privilege: then
+  that one faults. Until 1 January 2027 the handler knew only the branch, and the guest
+  ended with -99 (seen once, `guard atomic`, `pc` at the `isb`); it takes both now.
 - Its heap grows in user mode as with privilege; the self-test runs a guest with libraries
   in it and makes its heap grow until `new` fails.
 

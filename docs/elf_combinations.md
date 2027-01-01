@@ -310,7 +310,7 @@ is slower. `sys_vread` / `sys_vwrite` (one call per block) help most there.
   (`rv_task_slot_t`, now 116 bytes with the libraries' fields, checked at compile time in both
   `rv_bridge.h` and `guest_bridge.h`).
 - **Memory cost:** `arm_sup` moved to `0x2007A000` and is now 20 KB
-  (20,220 bytes used, built with `--gc-sections`).
+  (20,232 bytes used, built with `--gc-sections`).
   - The RISC-V root's RAM in `unix_rv.ld` went from 496 KB to 488 KB.
   - Its µOS++ heap is 49,456 B now (from `0x2006DED0` to `0x2007A000`, with
     the 12 KB main-thread stack). The boot and the self-test use at most

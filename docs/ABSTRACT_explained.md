@@ -1440,7 +1440,7 @@ SECTIONS {
   root (leaving 16 KB: 8 KB `rv_sup` slot (6,144 B; its C++ runtime is the
   separate `rv_sup_xip` in flash), 4 KB gap, mailbox, and guest stack) and at
   `488K` (`0x2007A000`) on the RISC-V root (leaving 24 KB: 20 KB `arm_sup`
-  slot (20,220 B), mailbox, and guest stack).
+  slot (20,232 B), mailbox, and guest stack).
 
 *Codebase involved:*
 
@@ -2104,7 +2104,7 @@ optimized step by step:
 
 *Explanation: This is the ordinary filesystem partition where applications and user files live, separate from raw swap storage.*
 
-- **Guest Supervisor:** A small resident monitor (`rv_sup.bin`, 6,144 B, or `arm_sup.bin`, 20,220 B with the C++ runtime of ARM guests) loaded into top SRAM when Core 1 switches to the opposite ISA; it runs guest apps cooperatively and forwards their syscalls and VRAM traps through the shared `0x2007F000` mailbox.
+- **Guest Supervisor:** A small resident monitor (`rv_sup.bin`, 6,144 B, or `arm_sup.bin`, 20,232 B with the C++ runtime of ARM guests) loaded into top SRAM when Core 1 switches to the opposite ISA; it runs guest apps cooperatively and forwards their syscalls and VRAM traps through the shared `0x2007F000` mailbox.
 
 *Codebase involved:*
 
