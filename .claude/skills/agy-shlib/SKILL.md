@@ -38,8 +38,8 @@ Layout here: veneer table `0x6F000000`, library globals from `0x6F001000`, Libâ†
 ## Build and test
 
 ```sh
-make -C agy-shlib/tests test        # PC tests: 1452 passed, 0 failed
-make -C agy-shlib/tests qemu-test   # QEMU: 52 / 0 (SRAM), 54 / 0 (PSRAM)
+make -C agy-shlib/tests test        # PC tests: 1462 passed, 0 failed
+make -C agy-shlib/tests qemu-test   # QEMU: 53 / 0 (SRAM), 55 / 0 (PSRAM)
 cd agy-shlib && cmake --preset agy-arm && cmake --build --preset agy-arm
 ```
 
@@ -47,7 +47,7 @@ Presets: `agy-arm`, `agy-riscv` (PiZero). Build both ISAs after every change. `b
 commits (`scripts/clone-deps.sh`, no patches): with the warning "not built on the
 pinned commit" the build is not valid. Move the old folder away and build again.
 
-Sizes on 1 January 2027: Arm 173,592 B text, 392 KB arena (98 frames); RISC-V 215,698 B, 364 KB (91).
+Sizes on 1 January 2027: Arm 173,744 B text, 392 KB arena (98 frames); RISC-V 215,826 B, 364 KB (91).
 
 ## The standard C++ library (`libcxx`)
 
@@ -149,7 +149,7 @@ already holds the same modules in its flash gives the restart number on the firs
 - The list of limits (gone, can change, stays) is `cpp-agy.md` 5.10: keep it up to date.
 - Limits: 16 apps (without PSRAM about 11: 48 page tables, 4 for each), 32 libraries per app (16 deep, 16 in a ring, 64 in use), 48 threads, 512 function veneers, 128 Libâ†’App data/RTTI slots, names up to 63 characters. What is full must be refused with an error, at the load: never dropped, and never a fault later (`tlb_take_tables`).
 - **To open a file on the card is to read all of it.** Never open the libraries again for each symbol: `lib_defines()` keeps a filter. QEMU does not show this (its card is memory): Test 14 counts the files.
-- `run app lib1 lib2`: the named libraries are searched first (`listed_first()`). Tests 15 and 16.
+- `run app lib1 lib2`: the named libraries are searched first (`listed_first()`), then the rest of the card, with a message for each library that was not named (`tell_not_named()`). Tests 15 and 16.
 - Free what the search used before the variables of the app are allocated: their address is part of the key of the linked copy.
 - Big objects do not go on the main stack (12,288 B, 5 to 8 KB never used).
 - Never add the RISC-V A extension to the flags of the modules.
