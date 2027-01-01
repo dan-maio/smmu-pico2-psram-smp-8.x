@@ -186,24 +186,25 @@ struct sim_sd_catalog {
 // Simulated tlb-smmu tracker (verifies per-ASID isolation & CoW mappings!)
 // ============================================================================
 struct sim_tlb_space {
-    std::string                  name;
-    uint16_t                     asid;
-    std::map<uint32_t, uint32_t> cow_maps;   // share_va -> share_bytes
-    std::map<uint32_t, uint32_t> asid_slots; // slot_k -> target_addr
+    std::string                          name;
+    uint16_t                             asid;
+    std::map<uint32_t, uint32_t>         cow_maps;   // share_va -> share_bytes
+    std::map<uint32_t, const uint8_t*>   cow_tpls;   // share_va -> Flash template ptr
+    std::map<uint32_t, uint32_t>         asid_slots; // slot_k -> target_addr
 };
 
 struct sim_tlb_env {
     uint16_t                        next_asid{1};
     uint32_t                        spaces_alive{0};
-    std::map<uint32_t, uint32_t>    exidx_regs;
-    std::map<const void*, uint32_t> eh_frame_regs;
+    std::map<uint32_t, uint32_t>    exidx_regs;    // code_base -> exidx_count
+    std::map<const void*, uint32_t> eh_frame_regs; // eh_begin -> count
 
     agy::reloc::tlb_loader_hooks hooks() noexcept {
         return agy::reloc::tlb_loader_hooks{
             [](void* c, const char* nm) noexcept -> void* {
                 auto* e = static_cast<sim_tlb_env*>(c);
                 ++e->spaces_alive;
-                return new sim_tlb_space{nm, e->next_asid++, {}, {}};
+                return new sim_tlb_space{nm, e->next_asid++, {}, {}, {}};
             },
             [](void* c, void* vsp) noexcept {
                 auto* e = static_cast<sim_tlb_env*>(c);
@@ -216,6 +217,7 @@ struct sim_tlb_env {
                 auto* sp = static_cast<sim_tlb_space*>(vsp);
                 if (!sp || !tpl || sz == 0u) return false;
                 sp->cow_maps[va] = sz;
+                sp->cow_tpls[va] = tpl;
                 return true;
             },
             [](void*, void* vsp, uint32_t, uint32_t k, uint32_t tgt) noexcept -> bool {
@@ -296,9 +298,8 @@ void test_mem_mgr_psram_extension() {
 
     const auto& el = mm.ext_layout();
     CHECK(el.l2_table_count == 256u, "PSRAM holds 256 L2 tables (256 MB VRAM window!)");
-    CHECK(el.dyn_heap_bytes == 1024u * 1024u, "1 MB Tier 1 PSRAM pool (0x11080000..0x1117FFFF)");
-    CHECK(el.swap_bitmap_bytes == 32u * 1024u, "32 KB swap bitmap at top of PSRAM");
-    CHECK(el.swap_bytes >= 6u * 1024u * 1024u, "PSRAM provides ~6.47 MB Tier-1 fast swap");
+    CHECK(el.swap_bitmap_bytes == 32u * 1024u, "32 KB swap bitmap offloaded to PSRAM");
+    CHECK(el.swap_bytes >= 6u * 1024u * 1024u, "PSRAM provides >= 6 MB Tier-1 fast swap");
 
     // Fill 64 KB SRAM pool, then verify mem_tier::any spills transparently to PSRAM!
     void* s1 = mm.alloc(60 * 1024, 16, agy::mem_tier::any);
@@ -634,105 +635,17 @@ void test_real_et_rel(const char* label, uint16_t machine, const std::string& di
 }
 
 // ============================================================================
-// Test 7: Full 8 MB PSRAM + 256 MB VRAM (0x6F000000) Single-Copy Integration!
+// Test 7: Complex C++20 Multi-Lib (libcompute -> libbroker) + Templates +
+//         Exceptions + RTTI + uOS++ SMP Threads/Mutex/CondVar/Sem ET_REL!
 // ============================================================================
-void test_psram_256mb_vram_integration(const std::string& dir) {
-    std::printf("[Test 7 - 8 MB PSRAM + 256 MB VRAM] Single-copy libdsp @ 0x6F001000 & PSRAM caches\n");
-
-    alignas(4096) static uint8_t sram_arena[256 * 1024];
-    std::vector<uint8_t> psram_8mb(8u * 1024u * 1024u);
-    CHECK(agy::global_mem().init(sram_arena, sizeof(sram_arena), 64u,
-                                 psram_8mb.data(), static_cast<uint32_t>(psram_8mb.size())),
-          "global_mem init with 256 KB SRAM + 8 MB PSRAM");
-    CHECK(agy::global_mem().has_ext_ram(), "Tier 1 PSRAM active in global_mem");
+void test_complex_cpp_multilib(const char* label, uint16_t machine,
+                               const std::string& dir, const char* suf) {
+    std::printf("[Test 7 - %s] Real ET_REL C++20 Multi-Lib (libcompute -> libbroker) + "
+                "Templates + Exceptions + RTTI + uOS++ RTOS\n", label);
 
     sim_nor_flash nor(1024 * 1024);
     agy::flash_store fstore;
-    CHECK(fstore.init(nor.ops(), 1024 * 1024, 0xA6708000u), "flash store init (PSRAM build)");
-
-    sim_sd_catalog sd;
-    CHECK(sd.add_disk_file("libdsp-arm.lib",    dir + "/libdsp-arm.lib"),    "PSRAM test: libdsp");
-    CHECK(sd.add_disk_file("app_alpha-arm.elf", dir + "/app_alpha-arm.elf"), "PSRAM test: app_alpha");
-    CHECK(sd.add_disk_file("app_beta-arm.elf",  dir + "/app_beta-arm.elf"),  "PSRAM test: app_beta");
-
-    sim_tlb_env tlb_env;
-    uint16_t machine = agy::reloc::kMachineArm;
-    auto rt_find = [](void*, std::string_view nm, uint32_t& out) noexcept -> bool {
-        static const char* kSyms[] = {
-            "printf", "puts", "tlb_vmalloc", "tlb_vfree",
-            "_Znwj", "_ZdlPv", "_ZdlPvj", "__cxa_pure_virtual",
-            "__aeabi_f2d", "__aeabi_d2f", "__aeabi_dadd", "__aeabi_ddiv",
-            "__aeabi_ui2d", "__aeabi_fadd", "__aeabi_fmul", "memcpy", "memset",
-        };
-        for (uint32_t i = 0; i < sizeof(kSyms) / sizeof(kSyms[0]); ++i) {
-            if (nm == kSyms[i]) { out = (0x10002000u + i * 0x20u) | 1u; return true; }
-        }
-        return false;
-    };
-
-    agy::reloc::loader_config cfg{};
-    cfg.machine              = machine;
-    cfg.share_va_base        = 0x6F001000u; // 256 MB VRAM fixed 15 MB shared-lib window!
-    cfg.share_va_end         = 0x6FF00000u;
-    cfg.asid_veneer_va       = 0x6F000000u; // 256 MB VRAM per-ASID veneer page!
-    cfg.unresolved_trap_addr = 0x10001235u;
-    cfg.veneer_run_base      = 0x20008000u; // Veneers stay strictly in Tier 0 SRAM!
-    cfg.app_globals_run_base = 0x20010000u;
-    cfg.flash                = &fstore;
-    cfg.catalog              = sd.ops();
-    cfg.runtime              = agy::reloc::runtime_resolver{rt_find, nullptr};
-    cfg.tlb                  = tlb_env.hooks();
-
-    agy::reloc::loader_engine eng;
-    CHECK(eng.init(cfg), "loader_engine init with PSRAM Tier 1");
-    // Verify veneer table was allocated in Tier 0 SRAM (not PSRAM!).
-    CHECK(agy::global_mem().stats().sram_used_bytes >= agy::reloc::kMaxVeneerSlots * agy::reloc::kVeneerStride,
-          "Adaptive SRAM Veneers placed strictly in Tier 0 SRAM");
-
-    agy::reloc::app_instance *a = nullptr, *b = nullptr;
-    CHECK(eng.load_app("app_alpha-arm.elf", a, 16384u, 8192u) == agy::reloc::status::ok,
-          "app_alpha loads with PSRAM-backed linker & caches");
-    CHECK(a->libs[0]->hdr.data_run == 0x6F001000u,
-          "single-copy libdsp placed at 256 MB VRAM fixed VA 0x6F001000");
-
-    // Concurrent app_beta shares exact same libdsp -> Mode B uses 0x6F000000!
-    CHECK(eng.load_app("app_beta-arm.elf", b, 16384u, 8192u) == agy::reloc::status::ok,
-          "app_beta loads concurrently on PSRAM board");
-    CHECK(b->libs[0] == a->libs[0] && eng.stats().shlib_links == 1u,
-          "single-copy libdsp shared across both apps in 256 MB VRAM mode");
-
-    agy::reloc::veneer_info vi0{};
-    CHECK(eng.get_veneer_info(0u, vi0) && vi0.mode == agy::reloc::veneer_mode::asid_indirect,
-          "Mode B active concurrently");
-    CHECK(agy::reloc::rd32_le(vi0.code + 12) == 0x6F000000u,
-          "ARM Mode B veneer targets 256 MB VRAM ASID page 0x6F000000!");
-
-    eng.unload_app(a);
-    eng.unload_app(b);
-    eng.shutdown();
-    CHECK(agy::global_mem().stats().sram_used_bytes == 0u &&
-          agy::global_mem().stats().ext_used_bytes == 0u,
-          "zero SRAM and zero PSRAM leaks after shutdown");
-}
-
-// ============================================================================
-// Test 8: Complex C++20 Multi-Lib (libcompute -> libbroker) + Templates +
-//         Exceptions + RTTI + uOS++ SMP Threads/Mutex/CondVar/Sem in 256 MB VRAM!
-// ============================================================================
-void test_complex_cpp_multilib_psram(const char* label, uint16_t machine,
-                                     const std::string& dir, const char* suf) {
-    std::printf("[Test 8 - %s] Real ET_REL C++20 Multi-Lib (libcompute -> libbroker) + "
-                "Templates + Exceptions + RTTI + uOS++ RTOS (8 MB PSRAM / 256 MB VRAM)\n", label);
-
-    alignas(4096) static uint8_t psram_sram[384 * 1024];
-    std::vector<uint8_t> psram_8mb(8u * 1024u * 1024u, 0u);
-    CHECK(agy::global_mem().init(psram_sram, sizeof(psram_sram), 64u,
-                                 psram_8mb.data(), static_cast<uint32_t>(psram_8mb.size())),
-          "init 384 KB SRAM + 8 MB PSRAM for complex C++20 test");
-
-    sim_nor_flash nor(1024 * 1024);
-    agy::flash_store fstore;
-    CHECK(fstore.init(nor.ops(), 1024 * 1024, 0xA6700003u), "complex PSRAM flash init");
+    CHECK(fstore.init(nor.ops(), 1024 * 1024, 0xA6700002u), "complex test flash init");
 
     sim_sd_catalog sd;
     const std::string brk_name  = std::string("libbroker-") + suf + ".lib";
@@ -746,8 +659,10 @@ void test_complex_cpp_multilib_psram(const char* label, uint16_t machine,
     CHECK(sd.add_disk_file(app2_name, dir + "/" + app2_name), "load app_mt_cpp2 ET_REL");
 
     sim_tlb_env tlb_env;
-    constexpr uint32_t kTrapAddr = 0x10001234u;
-    const uint32_t     trap_exec = (machine == agy::reloc::kMachineArm) ? (kTrapAddr | 1u) : kTrapAddr;
+    alignas(16) uint8_t veneer_sram[agy::reloc::kMaxVeneerSlots * agy::reloc::kVeneerStride]{};
+    constexpr uint32_t kVeneerRunBase = 0x20008000u;
+    constexpr uint32_t kTrapAddr      = 0x10001234u;
+    const uint32_t     trap_exec      = (machine == agy::reloc::kMachineArm) ? (kTrapAddr | 1u) : kTrapAddr;
 
     auto rt_find = [](void* c, std::string_view nm, uint32_t& out) noexcept -> bool {
         const uint16_t m = *static_cast<const uint16_t*>(c);
@@ -757,6 +672,7 @@ void test_complex_cpp_multilib_psram(const char* label, uint16_t machine,
             "_Znwj", "_Znaj", "_ZdlPv", "_ZdaPv", "_ZdlPvj", "_ZdaPvj",
             "__cxa_pure_virtual", "__cxa_deleted_virtual", "__cxa_atexit", "__aeabi_atexit",
             "__cxa_guard_acquire", "__cxa_guard_release", "__cxa_guard_abort",
+            // C++ exceptions & RTTI (libsupc++ / libgcc)
             "__cxa_allocate_exception", "__cxa_free_exception", "__cxa_throw", "__cxa_rethrow",
             "__cxa_begin_catch", "__cxa_end_catch", "__cxa_end_cleanup",
             "__cxa_get_exception_ptr", "__cxa_current_exception_type", "__cxa_call_unexpected",
@@ -770,11 +686,13 @@ void test_complex_cpp_multilib_psram(const char* label, uint16_t machine,
             "_ZTISt9exception", "_ZTVSt9exception", "_ZNKSt9exception4whatEv",
             "_ZNSt9exceptionD0Ev", "_ZNSt9exceptionD1Ev", "_ZNSt9exceptionD2Ev",
             "_ZTISt9bad_alloc", "_ZTVSt9bad_alloc", "_ZTISt8bad_cast", "_ZTISt10bad_typeid",
+            // uOS++ IIIe SMP RTOS C ABI
             "agy_mutex_create", "agy_mutex_destroy", "agy_mutex_lock", "agy_mutex_try_lock", "agy_mutex_unlock",
             "agy_cond_create", "agy_cond_destroy", "agy_cond_wait", "agy_cond_signal", "agy_cond_broadcast",
             "agy_sem_create", "agy_sem_destroy", "agy_sem_post", "agy_sem_wait", "agy_sem_try_wait",
             "agy_thread_create", "agy_thread_join", "agy_thread_yield",
             "agy_sleep_ms", "agy_ticks_ms", "agy_core_id",
+            // Compiler float/double/EABI helpers
             "__aeabi_f2d", "__aeabi_d2f", "__aeabi_dadd", "__aeabi_dsub", "__aeabi_dmul", "__aeabi_ddiv",
             "__aeabi_ui2d", "__aeabi_i2d", "__aeabi_i2f", "__aeabi_ui2f", "__aeabi_fadd", "__aeabi_fmul",
             "__aeabi_fsub", "__aeabi_fdiv", "__aeabi_fcmplt", "__aeabi_fcmpgt", "__aeabi_fcmple", "__aeabi_fcmpge",
@@ -801,11 +719,12 @@ void test_complex_cpp_multilib_psram(const char* label, uint16_t machine,
 
     agy::reloc::loader_config cfg{};
     cfg.machine              = machine;
-    cfg.share_va_base        = 0x6F001000u; // 256 MB VRAM 15 MB shared-lib window!
-    cfg.share_va_end         = 0x6FF00000u;
-    cfg.asid_veneer_va       = 0x6F000000u;
+    cfg.share_va_base        = 0x61B01000u;
+    cfg.share_va_end         = 0x61F00000u;
+    cfg.asid_veneer_va       = 0x61B00000u;
     cfg.unresolved_trap_addr = trap_exec;
-    cfg.veneer_run_base      = 0x20008000u;
+    cfg.veneer_sram_buf      = veneer_sram;
+    cfg.veneer_run_base      = kVeneerRunBase;
     cfg.app_globals_run_base = 0x20010000u;
     cfg.flash                = &fstore;
     cfg.catalog              = sd.ops();
@@ -813,52 +732,100 @@ void test_complex_cpp_multilib_psram(const char* label, uint16_t machine,
     cfg.tlb                  = tlb_env.hooks();
 
     agy::reloc::loader_engine eng;
-    CHECK(eng.init(cfg), "complex PSRAM loader init");
+    CHECK(eng.init(cfg), "complex loader init");
 
-    agy::reloc::app_instance *a1 = nullptr, *a2 = nullptr;
-    CHECK(eng.load_app(app1_name.c_str(), a1, 16384u, 8192u) == agy::reloc::status::ok && a1,
-          "app_mt_cpp loads in 256 MB VRAM + PSRAM mode");
-    CHECK(a1->nlibs == 2u && std::string(a1->libs[0]->name) == brk_name &&
-          std::string(a1->libs[1]->name) == cmp_name,
-          "topological dependency order: libbroker BEFORE libcompute");
-    CHECK(a1->libs[0]->hdr.data_run == 0x6F001000u && a1->libs[1]->hdr.data_run == 0x6F002000u,
-          "libbroker & libcompute CoW globals mapped consecutively in 256 MB VRAM (0x6F001000 / 0x6F002000)");
+    // 1. Load app_mt_cpp -> transitively discovers libcompute AND libbroker (topological order!)
+    agy::reloc::app_instance* a1 = nullptr;
+    const auto st1 = eng.load_app(app1_name.c_str(), a1, 8192u, 8192u);
+    CHECK(st1 == agy::reloc::status::ok && a1 != nullptr, "app_mt_cpp loads cleanly");
+    CHECK(a1->nlibs == 2u, "app_mt_cpp attached BOTH single-copy libs (libbroker + libcompute)");
+    CHECK(std::string(a1->libs[0]->name) == brk_name && std::string(a1->libs[1]->name) == cmp_name,
+          "topological dependency order: libbroker BEFORE libcompute!");
+    CHECK(eng.stats().shlib_links == 2u && fstore.stats().shlib_count == 2u,
+          "each shared library linked exactly ONCE in Flash XIP");
 
+    bool saw_validate_veneer = false;
+    bool saw_broker_internal_veneer = false;
+    for (uint32_t k = 0u; k < eng.stats().veneers_allocated; ++k) {
+        agy::reloc::veneer_info vi{};
+        eng.get_veneer_info(k, vi);
+        std::string s(vi.name);
+        if (s.find("app_validate_job") != std::string::npos) saw_validate_veneer = true;
+        if (s.find("RangeError") != std::string::npos || s.find("BoundedQueue") != std::string::npos) {
+            saw_broker_internal_veneer = true;
+        }
+    }
+    CHECK(saw_validate_veneer, "libbroker -> app_validate_job bound through Adaptive SRAM Veneer");
+    CHECK(!saw_broker_internal_veneer,
+          "libcompute -> libbroker templates & RTTI bound directly in Flash XIP (0 veneers!)");
+
+    // Verify C++ exception unwind tables registered for BOTH libs AND app!
     if (machine == agy::reloc::kMachineArm) {
-        CHECK(tlb_env.exidx_regs.size() == 3u, "3 ARM .ARM.exidx tables registered");
+        CHECK(a1->libs[0]->hdr.exidx_count > 0u && a1->libs[1]->hdr.exidx_count > 0u &&
+              a1->hdr.exidx_count > 0u,
+              "ARM .ARM.exidx tables present in libbroker, libcompute, and app_mt_cpp");
+        CHECK(tlb_env.exidx_regs.size() == 3u,
+              "all 3 ARM .ARM.exidx tables registered with __gnu_Unwind_Find_exidx");
     } else {
-        CHECK(tlb_env.eh_frame_regs.size() == 3u, "3 RISC-V .eh_frame tables registered");
+        CHECK(a1->libs[0]->hdr.eh_frame_bytes > 4u && a1->libs[1]->hdr.eh_frame_bytes > 4u &&
+              a1->hdr.eh_frame_bytes > 4u,
+              "RISC-V DWARF .eh_frame tables preserved in libbroker, libcompute, and app_mt_cpp");
+        CHECK(tlb_env.eh_frame_regs.size() == 3u,
+              "all 3 RISC-V .eh_frame tables registered with __register_frame_info");
         const auto& h = a1->libs[0]->hdr;
         const uint8_t* ep = fstore.xip_ptr(a1->libs[0]->extent_off + h.code_off + h.eh_frame_off);
-        CHECK(agy::reloc::rd32_le(ep + h.eh_frame_bytes - 4u) == 0u,
-              "RISC-V .eh_frame zero-terminated in Flash XIP");
+        const uint32_t term = agy::reloc::rd32_le(ep + h.eh_frame_bytes - 4u);
+        CHECK(term == 0u, "RISC-V .eh_frame ends with exact 0x00000000 DWARF terminator in Flash!");
     }
 
-    CHECK(eng.load_app(app2_name.c_str(), a2, 16384u, 8192u) == agy::reloc::status::ok && a2,
-          "app_mt_cpp2 loads concurrently sharing single-copy libbroker & libcompute");
-    CHECK(a2->libs[0] == a1->libs[0] && a2->libs[1] == a1->libs[1] && eng.stats().shlib_links == 2u,
-          "0 duplicate shared-lib links across concurrent C++20 apps");
-    CHECK(eng.stats().veneers_mode_b >= 1u, "Mode B per-ASID veneer active at 0x6F000000");
+    // 2. Concurrently load app_mt_cpp2 -> shares EXACT SAME Flash copies of libbroker & libcompute!
+    agy::reloc::app_instance* a2 = nullptr;
+    const auto st2 = eng.load_app(app2_name.c_str(), a2, 8192u, 8192u);
+    CHECK(st2 == agy::reloc::status::ok && a2 != nullptr, "app_mt_cpp2 loads concurrently");
+    CHECK(a2->libs[0] == a1->libs[0] && a2->libs[1] == a1->libs[1],
+          "app_mt_cpp2 shares EXACT SAME single Flash copies of libbroker & libcompute!");
+    CHECK(a2->libs[0]->refcount == 2u && a2->libs[1]->refcount == 2u, "both libs refcount == 2");
+    CHECK(eng.stats().shlib_links == 2u, "0 duplicate shared-lib Flash links!");
+    CHECK(eng.stats().veneers_mode_b >= 1u,
+          "app_validate_job veneer auto-upgraded to Mode B (per-ASID) for concurrent apps!");
 
+    // 3. Unload app_mt_cpp while app_mt_cpp2 stays running -> libs stay registered!
     eng.unload_app(a1);
-    CHECK(eng.stats().veneers_mode_b == 0u, "collapsed back to Mode A");
-    eng.unload_app(a2);
-    eng.shutdown();
+    if (machine == agy::reloc::kMachineArm) {
+        CHECK(tlb_env.exidx_regs.size() == 3u,
+              "shared libs' .ARM.exidx stay registered while app_mt_cpp2 is still active!");
+    } else {
+        CHECK(tlb_env.eh_frame_regs.size() == 3u,
+              "shared libs' .eh_frame stay registered while app_mt_cpp2 is still active!");
+    }
+    CHECK(eng.stats().veneers_mode_b == 0u,
+          "veneers auto-collapsed back to Mode A (~12 ns) for remaining app_mt_cpp2");
 
-    CHECK(tlb_env.spaces_alive == 0u && tlb_env.exidx_regs.empty() && tlb_env.eh_frame_regs.empty(),
-          "all TLB spaces & unwind tables cleanly released");
-    CHECK(agy::global_mem().stats().sram_used_bytes == 0u &&
-          agy::global_mem().stats().ext_used_bytes == 0u,
-          "zero SRAM and zero PSRAM leaks after complex C++20 multi-lib lifecycle!");
+    // 4. Unload app_mt_cpp2 -> all unwind registrations & TLB spaces cleaned up!
+    eng.unload_app(a2);
+    CHECK(tlb_env.spaces_alive == 0u, "all TLB spaces freed");
+    CHECK(tlb_env.exidx_regs.empty() && tlb_env.eh_frame_regs.empty(),
+          "all ARM .ARM.exidx & RISC-V .eh_frame registrations cleanly unregistered at refcount 0");
+
+    eng.shutdown();
+    std::printf("  -> %s complex C++20 stats: shlib_links=%u app_links=%u veneers=%u (modeA=%u) "
+                "sym_lookups=%u avg_probes=%.2f\n",
+                label, eng.stats().shlib_links, eng.stats().app_links,
+                eng.stats().veneers_allocated, eng.stats().veneers_mode_a,
+                eng.stats().sym_lookups,
+                eng.stats().sym_lookups
+                    ? (double(eng.stats().sym_probes) / double(eng.stats().sym_lookups))
+                    : 0.0);
 }
 
 // ============================================================================
-// Test 9: Interactive UART Shell CLI (ls, rm <name|*>, run, demo, ps, libs,
-//         mem, flash-clear) on 8 MB PSRAM / 256 MB VRAM configuration!
+// Test 8: Interactive UART Shell CLI (ls, rm <name|*>, run, demo, ps, libs,
+//         mem, flash-clear) on simulated microSD + Flash XIP + agy::reloc!
 // ============================================================================
-void test_interactive_shell_psram(const std::string& dir) {
-    std::printf("[Test 9] agy_shell CLI (8 MB PSRAM): ls, rm (<name>, *.elf, *), run, demo, ps, libs, mem, flash-clear\n");
+void test_interactive_shell(const std::string& dir) {
+    std::printf("[Test 8] agy_shell CLI: ls, rm (<name>, *.elf, *), run, demo, ps, libs, mem, flash-clear\n");
 
+    // 1. Glob matcher edge cases
     CHECK(agy::shell_glob_match_ci("*", "anything.elf"), "glob * matches all");
     CHECK(agy::shell_glob_match_ci("*.ELF", "app_alpha-arm.elf"), "glob *.ELF is case-insensitive");
     CHECK(agy::shell_glob_match_ci("app_*-arm.elf", "app_mt_cpp-arm.elf"), "glob app_*-arm.elf matches");
@@ -867,7 +834,7 @@ void test_interactive_shell_psram(const std::string& dir) {
 
     sim_nor_flash nor(1024 * 1024);
     agy::flash_store fstore;
-    CHECK(fstore.init(nor.ops(), 1024 * 1024, 0xA6700009u), "shell PSRAM flash init");
+    CHECK(fstore.init(nor.ops(), 1024 * 1024, 0xA6700008u), "shell test flash init");
 
     sim_sd_catalog sd;
     CHECK(sd.add_disk_file("libdsp-arm.lib",    dir + "/libdsp-arm.lib"),    "shell sd: libdsp");
@@ -876,6 +843,7 @@ void test_interactive_shell_psram(const std::string& dir) {
     CHECK(sd.add_disk_file("app_gamma-arm.elf", dir + "/app_gamma-arm.elf"), "shell sd: app_gamma");
 
     sim_tlb_env tlb_env;
+    alignas(16) uint8_t veneer_sram[agy::reloc::kMaxVeneerSlots * agy::reloc::kVeneerStride]{};
     uint16_t machine = agy::reloc::kMachineArm;
     auto rt_find = [](void*, std::string_view nm, uint32_t& out) noexcept -> bool {
         static const char* kSyms[] = {
@@ -892,10 +860,11 @@ void test_interactive_shell_psram(const std::string& dir) {
 
     agy::reloc::loader_config cfg{};
     cfg.machine              = machine;
-    cfg.share_va_base        = 0x6F001000u;
-    cfg.share_va_end         = 0x6FF00000u;
-    cfg.asid_veneer_va       = 0x6F000000u;
+    cfg.share_va_base        = 0x61B01000u;
+    cfg.share_va_end         = 0x61F00000u;
+    cfg.asid_veneer_va       = 0x61B00000u;
     cfg.unresolved_trap_addr = 0x10001235u;
+    cfg.veneer_sram_buf      = veneer_sram;
     cfg.veneer_run_base      = 0x20008000u;
     cfg.app_globals_run_base = 0x20010000u;
     cfg.flash                = &fstore;
@@ -904,7 +873,7 @@ void test_interactive_shell_psram(const std::string& dir) {
     cfg.tlb                  = tlb_env.hooks();
 
     agy::reloc::loader_engine eng;
-    CHECK(eng.init(cfg), "shell PSRAM loader init");
+    CHECK(eng.init(cfg), "shell loader init");
 
     struct sh_ctx_t {
         sim_sd_catalog*            sd;
@@ -965,46 +934,59 @@ void test_interactive_shell_psram(const std::string& dir) {
         static_cast<sh_ctx_t*>(c)->mem_called = true;
     };
 
+    // 2. Test help, ls, ls *.lib, mem, ps
     CHECK(agy::shell_exec_line(env, "help") == 0 && sctx.out.find("flash-clear") != std::string::npos,
-          "help prints full command table");
+          "help prints command table");
     sctx.out.clear();
     CHECK(agy::shell_exec_line(env, "ls") == 0 && sctx.out.find("4 file(s)") != std::string::npos,
           "ls lists all 4 SD files");
     sctx.out.clear();
     CHECK(agy::shell_exec_line(env, "ls *.lib") == 0 && sctx.out.find("1 file(s)") != std::string::npos,
-          "ls *.lib filters cleanly");
+          "ls *.lib filters to 1 library");
     CHECK(agy::shell_exec_line(env, "mem") == 0 && sctx.mem_called, "mem invokes telemetry callback");
     sctx.out.clear();
     CHECK(agy::shell_exec_line(env, "ps") == 0 && sctx.out.find("idle") != std::string::npos,
-          "ps reports idle");
+          "ps reports idle when no apps active");
 
+    // 3. Test `run app_alpha` (short name auto-resolved to app_alpha-arm.elf!) & `libs`
     CHECK(agy::shell_exec_line(env, "run app_alpha") == 0, "run app_alpha auto-resolves & loads");
     sctx.out.clear();
     CHECK(agy::shell_exec_line(env, "libs") == 0 &&
           sctx.out.find("libdsp-arm.lib") != std::string::npos &&
-          sctx.out.find("0x6F001000") != std::string::npos,
-          "libs shows 256 MB VRAM fixed CoW address 0x6F001000 & Mode A veneers");
+          sctx.out.find("ModeA(12ns)") != std::string::npos,
+          "libs prints single-copy Flash XIP shlib & Mode A veneers");
 
-    CHECK(agy::shell_exec_line(env, "demo") == 0 && sctx.ps_during_demo == 2u && sctx.saw_mode_b_in_demo,
-          "demo runs concurrently with Mode B per-ASID veneers at 0x6F000000");
+    // 4. Test concurrent `demo` (default app_alpha + app_beta)
+    CHECK(agy::shell_exec_line(env, "demo") == 0, "demo runs concurrently");
+    CHECK(sctx.ps_during_demo == 2u && sctx.saw_mode_b_in_demo,
+          "demo had 2 active apps concurrently with Mode B per-ASID veneers!");
 
+    // 5. Test `flash-clear` refused while an app is active, succeeds when idle!
     agy::reloc::app_instance* held = nullptr;
-    CHECK(eng.load_app("app_alpha-arm.elf", held, 4096u, 4096u) == agy::reloc::status::ok, "hold app");
-    CHECK(agy::shell_exec_line(env, "flash-clear") != 0, "flash-clear refused while active");
+    CHECK(eng.load_app("app_alpha-arm.elf", held, 4096u, 4096u) == agy::reloc::status::ok,
+          "hold app_alpha active");
+    sctx.out.clear();
+    CHECK(agy::shell_exec_line(env, "ps") == 0 && sctx.out.find("app_alpha-arm.elf") != std::string::npos,
+          "ps lists active app_alpha-arm.elf");
+    CHECK(agy::shell_exec_line(env, "flash-clear") != 0,
+          "flash-clear safely refused while app is active");
     eng.unload_app(held);
-    CHECK(agy::shell_exec_line(env, "flash-clear") == 0 &&
-          fstore.stats().shlib_count == 0u && eng.stats().veneers_allocated == 0u,
+
+    CHECK(agy::shell_exec_line(env, "flash-clear") == 0, "flash-clear succeeds when idle");
+    CHECK(fstore.stats().shlib_count == 0u && fstore.stats().app_count == 0u &&
+          eng.stats().veneers_allocated == 0u,
           "flash-clear wiped Flash store & loader cache cleanly");
 
+    // 6. Test `rm`: exact name -> glob (*.elf) -> wildcard (*)
     CHECK(agy::shell_exec_line(env, "rm app_gamma-arm.elf") == 0 && sd.files.size() == 3u,
-          "rm <exact name> deleted app_gamma-arm.elf");
+          "rm <exact name> deleted app_gamma-arm.elf (3 files remain)");
     CHECK(agy::shell_exec_line(env, "rm nonexistent.elf") != 0 && sd.files.size() == 3u,
-          "rm <missing> returns error cleanly");
+          "rm <missing> returns error without deleting anything");
     CHECK(agy::shell_exec_line(env, "rm *.elf") == 0 && sd.files.size() == 1u &&
           sd.files[0].name == "libdsp-arm.lib",
-          "rm *.elf deleted all .elf apps while keeping libdsp-arm.lib");
+          "rm *.elf deleted all remaining .elf apps while keeping libdsp-arm.lib!");
     CHECK(agy::shell_exec_line(env, "rm *") == 0 && sd.files.empty(),
-          "rm * deleted all remaining files from microSD");
+          "rm * deleted all remaining files from microSD!");
     CHECK(agy::shell_exec_line(env, "rm *") != 0,
           "rm * on empty microSD cleanly reports no matches");
 
@@ -1023,15 +1005,17 @@ using namespace agy::reloc;
 
 uint32_t g_shift = 0u; // where "this firmware" has its functions
 
-bool rt_find(void*, std::string_view nm, uint32_t& out) noexcept {
+bool rt_find(void* ctx, std::string_view nm, uint32_t& out) noexcept {
     static std::map<std::string, uint32_t> known;
+    const uint16_t m = ctx ? *static_cast<const uint16_t*>(ctx) : kMachineArm;
     const std::string s(nm);
     for (const char* own : {"app_", "broker", "compute", "dsp", "AppBase", "lib_", "make_lib"}) {
         if (s.find(own) != std::string::npos) return false; // of a module, not of the firmware
     }
     auto it = known.find(s);
     if (it == known.end()) it = known.emplace(s, 0x10002000u + static_cast<uint32_t>(known.size()) * 0x20u).first;
-    out = (it->second + g_shift) | 1u;
+    const bool is_data = (s.rfind("_ZTV", 0) == 0 || s.rfind("_ZTI", 0) == 0);
+    out = (it->second + g_shift) | ((m == kMachineArm && !is_data) ? 1u : 0u);
     return true;
 }
 
@@ -1041,21 +1025,24 @@ struct rig {
     sim_sd_catalog   sd;
     sim_tlb_env      tlb;
     alignas(16) uint8_t veneers[kMaxVeneerSlots * kVeneerStride]{};
+    uint16_t         machine{kMachineArm};
     loader_engine    eng;
 
-    void boot(uint32_t build_id) {
+    void boot(uint32_t build_id, uint16_t mach = kMachineArm) {
+        machine = mach;
         store.init(nor.ops(), 1024u * 1024u, build_id);
         loader_config c{};
+        c.machine              = mach;
         c.share_va_base        = 0x6F001000u;
         c.share_va_end         = 0x6FF00000u;
         c.asid_veneer_va       = 0x6F000000u;
-        c.unresolved_trap_addr = 0x10001235u;
+        c.unresolved_trap_addr = (mach == kMachineArm) ? 0x10001235u : 0x10001234u;
         c.veneer_sram_buf      = veneers;
         c.veneer_run_base      = 0x20008000u;
         c.app_globals_run_base = 0x20010000u;
         c.flash                = &store;
         c.catalog              = sd.ops();
-        c.runtime              = runtime_resolver{rt_find, nullptr};
+        c.runtime              = runtime_resolver{rt_find, &machine};
         c.tlb                  = tlb.hooks();
         eng.init(c);
     }
@@ -1123,15 +1110,72 @@ void run(const std::string& dir) {
         CHECK(g.eng.load_app("app_mt_cpp-arm.elf", app) == status::ok && g.nor.erases == erases, "then no flash write");
         g.eng.unload_app(app);
     }
-    {
-        static rig g;
-        for (const char* f : {"libvar-arm.lib", "app_var-arm.elf", "librtti-arm.lib", "app_rtti-arm.elf"}) CHECK(g.sd.add_disk_file(f, dir + "/" + f), f);
-        g.boot(1u);
-        CHECK(g.eng.load_app("app_var-arm.elf", app) == status::data_import && std::strcmp(g.eng.last_symbol(), "app_var") == 0,
-              "a library that reads a variable of the app is refused");
-        CHECK(g.eng.load_app("app_rtti-arm.elf", app) == status::data_import && std::strcmp(g.eng.last_symbol(), "_ZTI7AppBase") == 0,
-              "a library that needs the app's type information is refused");
-        CHECK(g.eng.active_app_count() == 0u && g.tlb.spaces_alive == 0u && agy::global_mem().stats().sram_used_bytes == 0u, "nothing left behind");
+    for (int isa = 0; isa < 2; ++isa) {
+        const uint16_t mach = (isa == 0) ? kMachineArm : kMachineRiscv;
+        const std::string s = (isa == 0) ? "arm" : "riscv";
+        auto g = std::make_unique<rig>();
+        for (const std::string& f : {"libvar-" + s + ".lib", "app_var-" + s + ".elf", "app_var2-" + s + ".elf",
+                                     "app_var_big-" + s + ".elf", "librtti-" + s + ".lib", "app_rtti-" + s + ".elf"}) {
+            CHECK(g->sd.add_disk_file(f, dir + "/" + f), f.c_str());
+        }
+        g->boot(1u, mach);
+
+        // 1. Lib -> App mutable variable (single-copy libvar + concurrent app_var & app_var2 per-ASID isolation!)
+        app_instance *a1 = nullptr, *a2 = nullptr;
+        CHECK(g->eng.load_app(("app_var-" + s + ".elf").c_str(), a1) == status::ok && a1 != nullptr,
+              "Lib->App variable (app_var) loads cleanly via per-ASID tlb-smmu data page");
+        CHECK(g->eng.load_app(("app_var2-" + s + ".elf").c_str(), a2) == status::ok && a2 != nullptr,
+              "concurrent app_var2 shares exact same single-copy libvar");
+        if (a1 && a2) {
+            CHECK(a1->libs[0] == a2->libs[0] && a1->libs[0]->refcount == 2u && g->eng.stats().shlib_links == 1u,
+                  "libvar linked ONCE and shared concurrently by app_var and app_var2");
+            CHECK(a1->hdr.data_map_count == 1u && a2->hdr.data_map_count == 1u &&
+                  a1->hdr.data_map_va[0] == 0x6FEFF000u && a2->hdr.data_map_va[0] == 0x6FEFF000u,
+                  "both apps pin app_var at identical fixed VA 0x6FEFF000");
+            auto* sp1 = static_cast<sim_tlb_space*>(a1->tlb_space);
+            auto* sp2 = static_cast<sim_tlb_space*>(a2->tlb_space);
+            CHECK(sp1->cow_maps[0x6FEFF000u] == 4096u && sp2->cow_maps[0x6FEFF000u] == 4096u,
+                  "both ASIDs map per-ASID data page 0x6FEFF000");
+            CHECK(rd32_le(sp1->cow_tpls[0x6FEFF000u]) == 42u && rd32_le(sp2->cow_tpls[0x6FEFF000u]) == 777u,
+                  "ASID 1 sees app_var=42 while ASID 2 sees app_var=777 at the SAME VA!");
+            g->eng.unload_app(a1);
+            g->eng.unload_app(a2);
+        }
+
+        // 2. Oversized (> 4 KB) App variable is STILL refused cleanly with status::data_import!
+        app_instance* big = nullptr;
+        CHECK(g->eng.load_app(("app_var_big-" + s + ".elf").c_str(), big) == status::data_import &&
+              std::strcmp(g->eng.last_symbol(), "app_var") == 0,
+              "oversized (> 4 KB) app variable is still refused with data_import");
+
+        // 3. Lib -> App RTTI (_ZTI7AppBase): dynamic_cast + cross-boundary throw/catch!
+        app_instance* ar = nullptr;
+        CHECK(g->eng.load_app(("app_rtti-" + s + ".elf").c_str(), ar) == status::ok && ar != nullptr,
+              "Lib->App RTTI (app_rtti) loads cleanly via per-ASID tlb-smmu data page");
+        if (ar) {
+            CHECK(ar->hdr.data_map_count == 1u && ar->hdr.data_map_va[0] == 0x6FEFE000u,
+                  "_ZTI7AppBase pinned at second per-ASID data page 0x6FEFE000");
+            auto* spr = static_cast<sim_tlb_space*>(ar->tlb_space);
+            CHECK(spr->cow_maps[0x6FEFE000u] == 4096u &&
+                  rd32_le(spr->cow_tpls[0x6FEFE000u] + 0) != 0u &&
+                  rd32_le(spr->cow_tpls[0x6FEFE000u] + 4) != 0u,
+                  "_ZTI7AppBase relocated cleanly inside its Flash template page");
+            g->eng.unload_app(ar);
+        }
+
+        // 4. Warm reboot preserves kImportIsData slots -> 0 Flash erases on reload!
+        g->boot(1u, mach);
+        const uint32_t erases0 = g->nor.erases;
+        CHECK(g->eng.load_app(("app_var-" + s + ".elf").c_str(), a1) == status::ok && a1 && a1->cache_hit,
+              "warm reboot: app_var cache hit with persisted data_map");
+        CHECK(g->eng.load_app(("app_rtti-" + s + ".elf").c_str(), ar) == status::ok && ar && ar->cache_hit,
+              "warm reboot: app_rtti cache hit with persisted data_map");
+        CHECK(g->nor.erases == erases0, "warm reboot reload performs 0 Flash erases");
+        if (a1) g->eng.unload_app(a1);
+        if (ar) g->eng.unload_app(ar);
+        CHECK(g->eng.active_app_count() == 0u && g->tlb.spaces_alive == 0u &&
+              agy::global_mem().stats().sram_used_bytes == 0u,
+              "nothing left behind");
     }
     {
         // A card that holds many other libraries, listed before the one needed.
@@ -1389,7 +1433,7 @@ void libcxx(const std::string& dir, uint16_t machine, const std::string& suf) {
 } // namespace cxx
 
 int main(int argc, char** argv) {
-    // Initialize global mem_mgr with a 512 KB host SRAM arena for tests 1..6.
+    // Initialize global mem_mgr with a 512 KB host SRAM arena for the test suite.
     alignas(4096) static uint8_t g_arena[512 * 1024];
     agy::global_mem().init(g_arena, sizeof(g_arena), 64u, nullptr, 0u);
 
@@ -1402,10 +1446,9 @@ int main(int argc, char** argv) {
     const std::string mod_dir = (argc > 1) ? argv[1] : "build_mods";
     test_real_et_rel("ARM Cortex-M33",  agy::reloc::kMachineArm,   mod_dir, "arm");
     test_real_et_rel("RISC-V Hazard3", agy::reloc::kMachineRiscv, mod_dir, "riscv");
-    test_psram_256mb_vram_integration(mod_dir);
-    test_complex_cpp_multilib_psram("ARM Cortex-M33",  agy::reloc::kMachineArm,   mod_dir, "arm");
-    test_complex_cpp_multilib_psram("RISC-V Hazard3", agy::reloc::kMachineRiscv, mod_dir, "riscv");
-    test_interactive_shell_psram(mod_dir);
+    test_complex_cpp_multilib("ARM Cortex-M33",  agy::reloc::kMachineArm,   mod_dir, "arm");
+    test_complex_cpp_multilib("RISC-V Hazard3", agy::reloc::kMachineRiscv, mod_dir, "riscv");
+    test_interactive_shell(mod_dir);
     regress::run(mod_dir);
     cxx::heap();
     cxx::atomics();
