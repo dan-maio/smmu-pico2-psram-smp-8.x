@@ -16,13 +16,10 @@ before editing; update this file when build/config changes.
   or incomplete.
 - Host requirements: CMake ≥3.25 for presets (`cmake_minimum_required`
   3.20), Ninja, Python 3, Git, xpm.
-- `scripts/clone-deps.sh` (run by the CMake configure, so at each build) clones under `build/xpacks/` at pinned commits and applies the patches below (µOS++ 8.1; history of cortex-m33-pico2's `smp` setup: `patches.md`):
-  - `@micro-os-plus/micro-os-plus-iii` branch `smp-development-8.1` + 3
-    patches in `patches/micro-os-plus-iii/` (applied on local branch
-    `tlb-smmu-local`);
+- `scripts/clone-deps.sh` (run by the CMake configure, so at each build) clones under `build/xpacks/` at pinned commits and applies no patch (µOS++ 8.1, which holds them all; history of cortex-m33-pico2's `smp` setup: `patches.md`):
+  - `@micro-os-plus/micro-os-plus-iii` branch `smp-development-8.1`;
   - `micro-os-plus-iii-cortexm`, `micro-os-plus-iii-riscv` branches
-    `smp-development-8.1`, with 1 and 2 patches in
-    `patches/micro-os-plus-iii-cortexm/` and `-riscv/`;
+    `smp-development-8.1`;
     `micro-os-plus-iii-devices-rp2xxx` branch `smp` (no 8.1 branch);
   - `@dan-maio/SCL-shared-new` branch `master` + `common-elf-reader`
     submodule, at a commit that holds the 7 patches in

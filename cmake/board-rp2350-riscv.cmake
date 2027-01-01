@@ -31,7 +31,7 @@ target_compile_definitions (
   board-rp2350-riscv-interface
   INTERFACE "OS_USE_OS_APP_CONFIG_H"
             "TRACE"
-            "RISCV_USER_MODE" # apps in U-mode: the port's trap entry (patches/micro-os-plus-iii-riscv)
+            "RISCV_USER_MODE" # apps in U-mode: the port's trap entry
             "SEMIHOST_TRAP_CHOSEN"
             "PICO2_PSRAM_COPY"
             "PICO2_PSRAM_CS_PIN=47"

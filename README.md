@@ -6,11 +6,10 @@ date: "21 December 2026"
 
 > **This tree, cortex-m33-pico2-smp-8.x (30 December 2026):** the same
 > project on µOS++ 8.1, the `smp-development-8.1` branches of the kernel
-> and the ports. `scripts/clone-deps.sh` applies the local patches in
-> `patches/` that µOS++ does not hold yet; those it holds are in the
-> `merged/` folders, as history. What changed and why: `patches.md`, first
-> section. The CMake configure runs `clone-deps.sh`, so the patches are
-> applied at each build. Notes marked "history" describe cortex-m33-pico2's
+> and the ports. `scripts/clone-deps.sh` clones them at pinned commits and
+> applies no patch: since 1 January 2027 µOS++ holds all of this project's
+> changes, and `patches/` is history. What changed and why: `patches.md`,
+> first section. The CMake configure runs `clone-deps.sh`. Notes marked "history" describe cortex-m33-pico2's
 > setup (the `smp` branches, patches upstream), no longer used here.
 
 # 1. What this is
@@ -261,10 +260,10 @@ with its common-elf-reader submodule at `6dce250`; both hold what
 
 | Package (git repository) | Branch, pinned commit | Gives (CMake INTERFACE target) | Used by |
 |---|---|---|---|
-| `micro-os-plus-iii` | `smp-development-8.1`, `5ff90376` + `patches/micro-os-plus-iii/` (3: 0007–0009) | `micro-os-plus::iii`: the kernel; plus the board files in its `tests/platforms/` | both roots |
-| `micro-os-plus-iii-cortexm` | `smp-development-8.1`, `0d0ff0e` + `patches/micro-os-plus-iii-cortexm/` (1: 0001) | `micro-os-plus::cortexm-rp2350`: the Cortex-M33 port, RP2350 variant | ARM root |
+| `micro-os-plus-iii` | `smp-development-8.1`, `3bb1a342` | `micro-os-plus::iii`: the kernel; plus the board files in its `tests/platforms/` | both roots |
+| `micro-os-plus-iii-cortexm` | `smp-development-8.1`, `734dcbe3` | `micro-os-plus::cortexm-rp2350`: the Cortex-M33 port, RP2350 variant | ARM root |
 | `micro-os-plus-iii-devices-rp2xxx` | `smp`, `45fb301` (it has no 8.1 branch) | `micro-os-plus::soc-rp2350`: the RP2350 CMSIS device headers, `system_rp2350.c` | ARM root |
-| `micro-os-plus-iii-riscv` | `smp-development-8.1`, `f8b79200` + `patches/micro-os-plus-iii-riscv/` (2) | `micro-os-plus::riscv`: the RISC-V port | RISC-V root |
+| `micro-os-plus-iii-riscv` | `smp-development-8.1`, `a94c1336` | `micro-os-plus::riscv`: the RISC-V port | RISC-V root |
 
 History (cortex-m33-pico2, no longer used here): kernel `smp-2026-11-27`
 `3824ea3c`, ports `smp` `c515893` / `b524aa7`, the patches upstream.
@@ -278,11 +277,10 @@ The `build/xpacks/@micro-os-plus/<package>` folder layout is the one that
 - **Real clones:** these are full git clones of their branches, so
   `git log`, `git diff` and `git pull` work in them.
 - **Re-running:** running the script again is safe. A package already cloned
-  is left alone, and only the patches not yet on the local branch
-  `tlb-smmu-local` are applied (Section 5). The CMake configure runs it, and
-  a patch added to `patches/` makes the next build configure again: the
-  patches are applied at each build. A patch changed in place (same
-  subject) is not applied again: delete `build/xpacks`.
+  is left alone. The CMake configure runs it. No patch is applied; one put in
+  `patches/<package>/` for a trial would be, at the next build (Section 5). A
+  patch changed in place (same subject) is not applied again: delete
+  `build/xpacks`.
 The commits are pinned in `clone-deps.sh` (the commits dan-maio's
 `micro-os-plus-iii-suite`, branch `smp-development-8.1`, pins), so a fresh
 clone builds what was tested;
@@ -302,12 +300,12 @@ UOS_RISCV_BRANCH=smp-development-8.1 UOS_RP2XXX_BRANCH=smp  scripts/clone-deps.s
 
 # 5. Patching the kernel
 
-> **In this tree (µOS++ 8.1):** applied at each build, on the
-> `smp-development-8.1` branches: kernel 0007–0009, RISC-V port 0001–0002,
-> Cortex-M port 0001. Kernel 0001–0006 and Cortex-M port 0002 are in these
-> branches since 31 December 2026: their files are in the `merged/` folders,
-> as history (`patches.md`, first section). The steps of Section 5.2 are
-> those used.
+> **In this tree (µOS++ 8.1): nothing is applied.** The
+> `smp-development-8.1` branches hold all of these changes since 1 January
+> 2027, and `clone-deps.sh` pins commits that have them. The patch files are in
+> the `merged/` folders, as history (`patches.md`, first section). The steps of
+> Section 5.2 are those for a new patch, put in `patches/<package>/` for a
+> trial.
 >
 > **History (cortex-m33-pico2, no longer used here).** The patches below
 > were applied by `clone-deps.sh` until 30 December 2026. Since then they
@@ -343,7 +341,7 @@ in `patches/micro-os-plus-iii/` (8 patches) and, for the RISC-V port,
 guest app, and `cpu_online (1, true)` when Core 1 comes back. Meanwhile
 Core 0 runs every thread.
 
-## 5.2 How they are applied (in this tree, at each build; in cortex-m33-pico2 until 30 December 2026)
+## 5.2 How a patch is applied (in this tree only a new one, for a trial; in cortex-m33-pico2 until 30 December 2026)
 
 After cloning, `clone-deps.sh` does this in the kernel clone:
 
@@ -1029,9 +1027,9 @@ os_config.json              the OS constants: processes, SRAM pool, stacks, fram
 scripts/clone-deps.sh       clone + patch procedure (µOS++ and SCL)
 scripts/generate-psram.sh   the whole project for the PiZero from GitHub, every command logged (--flash arm|riscv: flash, then the shell)
 scripts/format-sdcard.sh    prepares the SD card (FAT32 + 1 GB swap)
-patches/                    kernel, ports: applied at each build, except merged/; SCL, elf32, merged/: history (patches/README.md):
-patches/micro-os-plus-iii/  the µOS++ patches: 0007-0009 applied, merged/ (0001-0006) history
-patches/micro-os-plus-iii-riscv/  the RISC-V port patches (apps in U-mode, stack guard)
+patches/                    history, nothing applied: µOS++, SCL and common-elf-reader hold them all (patches/README.md):
+patches/micro-os-plus-iii/  the kernel patches (merged/: 0001-0009)
+patches/micro-os-plus-iii-riscv/  the RISC-V port patches (merged/: apps in U-mode, stack guard)
 patches/SCL-shared-new/     the SCL patches (reloc: load_no_init, module::used, RISC-V,
                             split code/data areas, module sets, ext_first,
                             streamed measure/load_split_set_stream_no_init)
@@ -1046,7 +1044,7 @@ tests/rp2350-unix-mixt/     elf-app.mk, arm_sup/, shared/, solver/, shm_cpp/, ca
 shell.sh                    build + flash + terminal / board tests
 README.md, README.pdf       this document
 summary.md, summary.pdf     TLB/SMMU/shared-app/build/run summary
-patches.md, patches.pdf     the former local patches to µOS++, SCL and common-elf-reader (upstream since 30 Dec 2026): why, when, how
+patches.md, patches.pdf     the former local patches to µOS++, SCL and common-elf-reader (all merged there): why, when, how
 PIC.md, scl-static.md, scl-tlb-smmu-synt.md, example.md, execution_steps.md  shared-code analysis (PIC, SCL::static vs SCL::reloc), the SCL/TLB/SMMU synthesis and worked examples
 docs/                       ABSTRACT, ABSTRACT_explained, TLB-SMMU-MIXT, new_app,
                             cpp_apps_design, elf_combinations, psram_flash_apps_design,
@@ -1090,7 +1088,7 @@ also keeps the name: `build/arm/rp2350-unix-lite.elf`.
 
 | | Makefile build | This build |
 |---|---|---|
-| Kernel and ports | local copies (Desktop), the cortexm and rp2xxx copies via xpacks symlinks | dan-maio's branches, cloned, and the local patches |
+| Kernel and ports | local copies (Desktop), the cortexm and rp2xxx copies via xpacks symlinks | dan-maio's branches, cloned |
 | Board files | Desktop kernel, and the old riscv `test/boards/pico2` | the dan-maio kernel's `tests/platforms/cortexm-pico2`, `riscv-pico2` (the Arm ones identical; on RISC-V, `clocks.cpp` and `uart.hpp` are newer) |
 | RISC-V `__ARM_EABI__` workaround | `-D__ARM_EABI__` + `riscv-eabi-compat.h` | not needed: the kernel sets `OS_BARE_METAL` for RISC-V |
 | `libtlb_smmu` | `libtlb_smmu.a` / `libtlb_smmu_rv.a`, `--whole-archive` | INTERFACE target, compiled into the image; placed in SRAM by object path |
@@ -1106,7 +1104,7 @@ also keeps the name: `build/arm/rp2350-unix-lite.elf`.
 | `The compiler is ..., not the xPack in .../xpacks/.bin` | an old build folder, or no preset | `cmake --fresh --preset <root>` |
 | `... micro-os-plus-iii is missing: run scripts/clone-deps.sh first.` | µOS++ not cloned | `scripts/clone-deps.sh` |
 | `WARNING: ... is not built on the pinned commit` | a clone of other commits (e.g. cortex-m33-pico2's `smp` branches) | delete `build/xpacks` and build again |
-| `ERROR: the patches in ... do not apply` | a patch in `patches/` changed or added that does not fit the pinned commit | fix the patch (`patches.md`, Section 2), or delete `build/xpacks` if one was changed in place |
+| `ERROR: the patches in ... do not apply` | a patch added to `patches/<package>/` for a trial does not fit the pinned commit | fix the patch (`patches.md`, Section 2), or delete `build/xpacks` if one was changed in place |
 | `ERROR: OpenOCD not found` | `xpm install` failed, or a wrong `OPENOCD` | `xpm install`; unset `OPENOCD` |
 | `ERROR: flashing failed` + OpenOCD log | probe not connected, or the chip is locked up | check the cable; a rescue reset is part of the next attempt |
 | `--mux`: `board did not respond` | another program has the serial port open | close it and try again |

@@ -64,9 +64,8 @@ historical design notes:
   15.2.0-1.1, OpenOCD 0.12.0-7.1. `xpacks/.bin` is mandatory; CMake
   refuses non-xPack compilers.
 - `scripts/clone-deps.sh` (run by the CMake configure: at each build)
-  clones the µOS++ 8.1 packages (`smp-development-8.1`) and applies their
-  patches on the `tlb-smmu-local` branch: kernel 3, RISC-V port 2, Cortex-M
-  port 1 (`patches/*/merged/`: history, in µOS++ now); SCL (`master`) and its `common-elf-reader` submodule
+  clones the µOS++ 8.1 packages (`smp-development-8.1`) at pinned
+  commits and applies no patch (`patches/*/merged/`: history, in µOS++ now); SCL (`master`) and its `common-elf-reader` submodule
   hold their former patches (`patches/SCL-shared-new/`,
   `patches/elf32_read_parse-new/`: history, not applied; `patches.md`).
 - `os_config.json` drives `build/<root>/gen/os_config.h` and `CFG_*`

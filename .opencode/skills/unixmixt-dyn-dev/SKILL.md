@@ -63,9 +63,8 @@ maps and `main.cpp` before updating docs.
 - Pinned xPacks: ARM GCC 15.2.1-1.1.1, RISC-V GCC 15.2.0-1.1, OpenOCD
   0.12.0-7.1. CMake rejects a compiler outside `xpacks/.bin`.
 - `scripts/clone-deps.sh` (run by the CMake configure: at each build)
-  clones/patches the µOS++ 8.1 packages (`smp-development-8.1`,
-  `tlb-smmu-local`: kernel 3, RISC-V port 2, Cortex-M port 1;
-  `patches/*/merged/`: history, in µOS++ now);
+  clones the µOS++ 8.1 packages (`smp-development-8.1`) at pinned commits and
+  applies no patch (`patches/*/merged/`: history, in µOS++ now);
   SCL-shared-new (`master`) and its `common-elf-reader` submodule hold
   their former patches (`patches/SCL-shared-new/`,
   `patches/elf32_read_parse-new/`: history, not applied).
@@ -298,7 +297,7 @@ readers.
 | Symptom | Likely cause / fix |
 |---|---|
 | CMake: compiler not under `xpacks/.bin` | old build folder/missing xpm; `xpm install`, `cmake --fresh --preset arm|riscv` |
-| `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh` (or configure again); patches applied on branch `tlb-smmu-local` |
+| `micro-os-plus-iii is missing` | run `scripts/clone-deps.sh` (or configure again) |
 | `the patches in ... do not apply` | a patch in `patches/` does not fit the pinned commit; fix it, or delete `build/xpacks` after changing one in place |
 | kernel link: image runs into app store / RAM overflow / RISC-V heap <48 KB | reduce `os_config` pools/stacks/frames/apps; check `unix.ld`/`unix_rv.ld` asserts |
 | `cache: no SRAM pool block` | pool full/fragmented; `free`, `ps`, smaller needs, big data to VRAM/PSRAM heap; kill apps |
