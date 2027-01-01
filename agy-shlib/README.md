@@ -11,7 +11,7 @@ Implementation of the architecture specified in [`../agy-shared-lib.md`](../agy-
 | `0x11180000`–`0x117F7FFF` | **~6.47 MB** | **Tier-1 Fast Swap** (`TLB_PSRAM_SWAP_OFF = 0x180000`, DMA alias `0x15180000`, ~130 µs/page) cascading to 1 GB microSD Tier-2 cold swap (`TLB_SWAP_TIERED`) |
 | `0x117F8000`–`0x117FFFFF` | **32 KB** | Swap bitmap (1 GB max combined PSRAM + SD swap), **0 B SRAM overhead** |
 
-Because L2 tables (96 KB) and swap bitmap (32 KB) move off internal SRAM, **Tier 0 internal SRAM** keeps **~400+ KB (~100 elastic 4 KB TLB frames)** strictly for hot app objects, stacks, Adaptive SRAM Veneers, and QMI XIP-off Flash programming buffers (`sector_buf`).
+Because L2 tables (96 KB) and swap bitmap (32 KB) move off internal SRAM, **Tier 0 internal SRAM** keeps **372 KB on ARM (93 elastic 4 KB TLB frames) and 348 KB on RISC-V (87)** strictly for hot app objects, stacks, Adaptive SRAM Veneers, and QMI XIP-off Flash programming buffers (`sector_buf`).
 
 ## Quick Build & Test
 
@@ -34,3 +34,11 @@ cmake --preset agy-riscv && cmake --build --preset agy-riscv
 ```
 
 Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`, plus the C++20 multi-library template/exception/µOS++ SMP modules `libbroker-arm.lib`, `libcompute-arm.lib`, `app_mt_cpp-arm.elf`, `app_mt_cpp2-arm.elf`) onto FAT32 Partition 1 and flash `build/agy-arm/agy-shlib-arm.elf`.
+
+### 3. Run the Test on a Board
+
+```sh
+cmake --preset agy-arm -DAGY_BOARD_TEST=ON && cmake --build --preset agy-arm
+```
+
+The modules are inside this firmware: it writes them to the card, runs them and prints the result on UART0. RP2350-PiZero, 1 January 2027, ARM and RISC-V: 22 passed, 0 failed; after a restart 23 passed, 0 failed. Details, and the rules for libraries: [`../readme-agy-shared.md`](../readme-agy-shared.md), sections 4.3 and 8.1.
