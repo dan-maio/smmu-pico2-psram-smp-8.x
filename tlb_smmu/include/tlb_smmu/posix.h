@@ -35,11 +35,27 @@ extern "C" {
 #define TLB_MAP_GUARD     (1u << 6) /* leave 1 unmapped guard page after range */
 
 /* Fixed virtual-data window for SMMU-aliased shared libraries
- * (docs/libraries.md; PIC.md section 8): 0x6F000000-0x6FEFFFFF, the 15 MB
- * below the top 1 MB global named SHM. The auto-VA allocator skips it and
- * only a mapping carrying TLB_MAP_LIB (the loader) may map inside it. */
-#define TLB_LIB_FIXED_BASE 0x6F000000u
+ * (docs/libraries.md; PIC.md section 8): the 15 MB immediately below the
+ * top 1 MB global named SHM (0x6F000000-0x6FEFFFFF on the 256 MB PSRAM
+ * window; 0x61B00000-0x61EFFFFF on the 32 MB no-PSRAM SRAM-L2 window).
+ * The auto-VA allocator skips it and only a mapping carrying TLB_MAP_LIB
+ * (the loader) may map inside it. */
+#ifndef TLB_LIB_FIXED_SIZE
+#if defined(VRAM_WINDOW_MB) && (VRAM_WINDOW_MB < 64)
+#define TLB_LIB_FIXED_SIZE (4u << 20)
+#else
 #define TLB_LIB_FIXED_SIZE (15u << 20)
+#endif
+#endif
+#ifndef TLB_LIB_FIXED_BASE
+#if defined(VRAM_WINDOW_MB)
+#define TLB_LIB_FIXED_BASE \
+  (0x60000000u + ((uint32_t) (VRAM_WINDOW_MB) << 20) - (1u << 20) \
+   - TLB_LIB_FIXED_SIZE)
+#else
+#define TLB_LIB_FIXED_BASE 0x6F000000u
+#endif
+#endif
 #define TLB_LIB_FIXED_END  (TLB_LIB_FIXED_BASE + TLB_LIB_FIXED_SIZE)
 #define TLB_MAP_LIB        (1u << 7) /* kernel loader mapping in the fixed library window */
 
