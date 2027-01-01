@@ -113,20 +113,19 @@ make -C agy-shlib/tests test
 
 ## What You Will See (Expected Output)
 
-1. **Native Linux C++ reciprocal virtual demo:**
-   - `app_alpha` executes `libdsp` + `AlphaFilter` / `AlphaHost` (`avg=7.50`).
-   - `app_beta` executes `libdsp` + `BetaFilter` / `BetaHost` (`avg=-1.00`).
-2. **Integration suite (`test_agy_loader`) — 233 assertions, 0 failures:**
-   - **Test 1–3:** Tiered `mem_mgr` (Tier 0 SRAM + Tier 1 PSRAM + elastic TLB frames), `sd_fat_cache` LRU cache, and `flash_store` CRC-32 dual-copy persistence.
-   - **Test 4 (Real ARM Cortex-M33 `ET_REL`):** Links `libdsp-arm.lib` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
-   - **Test 5 (Real RISC-V Hazard3 `ET_REL`):** Repeats the complete single-copy bidirectional test on `libdsp-riscv.lib` and `app_*-riscv.elf` (~98.3% SD cache hit rate).
-   - **Test 6 (OOM & Stress):** Exhaustion and leak-free recovery.
-   - **Test 7 (8 MB PSRAM + 256 MB VRAM Full Stack):** Initializes a simulated 8 MB PSRAM partition (`512 KB` L2 tables, `1,024 KB` Tier 1 dynamic pool, `~6.47 MB` Tier-1 swap, `32 KB` bitmap), verifies `16`-sector (8 KB) FAT32 LRU cache in PSRAM, `sym_index` in PSRAM, **256 MB VRAM fixed addresses (`0x6F000000` Mode B veneer table, `0x6F001000` CoW globals)**, strict `sram_only` pinning for Flash `sector_buf` and veneers, and **0 B leaked** in both SRAM and PSRAM.
+1. **Native Linux C++ reciprocal virtual & multithreaded C++20 demos:**
+   - `native_alpha` / `native_beta`: `libdsp.so` + `AlphaFilter` (`avg=7.50`) / `BetaFilter` (`avg=-1.00`).
+   - `native_mt_cpp` / `native_mt_cpp2`: multi-library `libcompute.so → libbroker.so` with `BoundedQueue<T, 16>`, `StatsReducer<float/int32_t>`, cross-library `broker::RangeError` exceptions + RTTI `dynamic_cast`, and concurrent worker threads (`mean=37.00` and `mean=135.00`).
+2. **Integration suite (`test_agy_loader`) — 268 assertions, 0 failures:**
+   - **Test 1–5:** Tiered `mem_mgr` (Tier 0 SRAM + Tier 1 PSRAM + elastic TLB frames), `sd_fat_cache` LRU cache, `flash_store` CRC-32 dual-copy persistence, and `sym_index` ODR weak/strong rules.
+   - **Test 6 (Real ARM & RISC-V `ET_REL` — `libdsp` + 3 apps):** Links `libdsp` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
+   - **Test 7 (8 MB PSRAM + 256 MB VRAM Full Stack):** Initializes a simulated 8 MB PSRAM partition (`512 KB` L2 tables, `1,024 KB` Tier 1 dynamic pool, `~6.47 MB` Tier-1 swap, `32 KB` bitmap), verifies 256 MB VRAM fixed addresses (`0x6F000000` Mode B veneer table, `0x6F001000` CoW globals), strict `sram_only` pinning, and **0 B leaked**.
+   - **Test 8 (Real ARM & RISC-V `ET_REL` — Complex C++20 Multi-Lib + Templates + Exceptions + RTTI + µOS++ RTOS in 256 MB VRAM):** Verifies transitive `libcompute → libbroker` resolution (`0x6F001000` / `0x6F002000`, **0 veneers** between libs so RTTI `_ZTI*` resolves directly in Flash XIP), ARM `.ARM.exidx` and zero-terminated RISC-V `.eh_frame` registration, Mode A ↔ Mode B upgrade at `0x6F000000`, and **0 B leaked** in both SRAM and PSRAM.
 
 Look for the final summary line:
 
 ```text
-=== ALL TESTS PASSED: 233 passed, 0 failed ===
+  Agy-ShLib Test Suite: 268 passed, 0 failed
 ```
 
 ---
@@ -157,15 +156,18 @@ Each build produces **both** the bootable RP2350 firmware `.elf` **and** the SD-
 
 | Preset | Firmware ELF | SD-Card Folder (`*.lib`, `*.elf`) | `.text` Size | Tier 0 SRAM Arena | Tier 1 PSRAM |
 |---|---|---|---:|---:|---:|
-| `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 130,004 B | **396 KB** (99 frames) | **8 MB** (256 MB VRAM) |
-| `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 142,518 B | **372 KB** (93 frames) | **8 MB** (256 MB VRAM) |
+| `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 163,676 B | **388 KB** (97 frames) | **8 MB** (256 MB VRAM) |
+| `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 201,662 B | **360 KB** (90 frames) | **8 MB** (256 MB VRAM) |
 
-Each `sdcard/` directory contains four pure-relocation (`ET_REL`) modules (where `<arch>` is `arm` or `riscv`):
+Each `sdcard/` directory contains **eight** pure-relocation (`ET_REL`) modules (where `<arch>` is `arm` or `riscv`):
 
-- `libdsp-<arch>.lib` — single-copy shared library (~3.4 KB) exporting `dsp::Pipeline` and importing `app::IHostService`
-- `app_alpha-<arch>.elf` — App 1 (~2.9 KB) implementing `AlphaFilter` + `AlphaHost`
-- `app_beta-<arch>.elf` — App 2 (~2.9 KB) implementing `BetaFilter` + `BetaHost`
-- `app_gamma-<arch>.elf` — App 3 (~2.2 KB) implementing a subset of callbacks (verifies safe `__agy_unresolved_trap`)
+- **Minimal `-fno-exceptions -fno-rtti` reciprocal virtual demo:**
+  - `libdsp-<arch>.lib` — single-copy shared library (~2.8 KB) exporting `dsp::Pipeline` and importing `app::IHostService`
+  - `app_alpha-<arch>.elf`, `app_beta-<arch>.elf`, `app_gamma-<arch>.elf` — three apps sharing `libdsp` (including subset-callback trap test)
+- **Complex C++20 `-fexceptions -frtti` multi-library + templates + µOS++ SMP demo:**
+  - `libbroker-<arch>.lib` — single-copy shared library exporting `std::exception` hierarchy (`BrokerError`, `RangeError`, `QueueClosedError`), explicit template `BoundedQueue<T, 16>` (protected by µOS++ `Mutex` + `CondVar` + `LockGuard`), and late-bound app callback `broker::app_validate_job` (which throws `RangeError` back through the Adaptive SRAM Veneer while `~LockGuard()` cleanly unlocks the mutex!)
+  - `libcompute-<arch>.lib` — single-copy shared library **transitively depending on `libbroker`** (direct Flash XIP link, 0 veneers), exporting template `StatsReducer<T>`, virtual `IWorkerTask`, and multi-threaded µOS++ SMP `run_worker_pool()` (`Thread`, `Mutex`, `Semaphore`, cross-lib `dynamic_cast<const broker::RangeError*>`)
+  - `app_mt_cpp-<arch>.elf` & `app_mt_cpp2-<arch>.elf` — two independent apps sharing the **same single Flash copies** of `libbroker` and `libcompute` with distinct policies (`STRICT-100` vs. `POSITIVE-500`) and concurrent µOS++ worker threads over 256 MB `tlb_vmalloc` VRAM
 
 ---
 
@@ -283,10 +285,11 @@ You can author and deploy your own single-copy shared libraries and apps straigh
 
 ## 8.1 C++ Rules to Keep in Mind
 
-1. **Pure relocation flags only:** `-fno-pic -r -ffreestanding -nostdlib -fno-exceptions -fno-rtti -fno-threadsafe-statics`.
-2. **Give every virtual class an out-of-line key function** (e.g., define its virtual destructor in its `.cpp` file) so GCC emits one strong vtable in `.rodata`.
-3. **Apps include `agy-shlib/examples/crt0_agy.c`** (runs `.init_array`, calls `main`, runs `.fini_array`). Libraries omit `crt0_agy.c`.
-4. **256 MB extended virtual data:** Call `agy_vmalloc(size)` / `agy_vfree(ptr)` (from `agy-shlib/examples/agy_rt.h`) to allocate tens or hundreds of megabytes of virtual data seamlessly paged across SRAM → 6.47 MB PSRAM DMA Tier-1 swap → 1 GiB microSD Tier-2 swap!
+1. **Pure relocation flags only:** `-fno-pic -r -ffreestanding -nostdlib -std=gnu++20`. Add `-fno-exceptions -fno-rtti -fno-threadsafe-statics` for minimal modules, or **`-fexceptions -frtti`** for full C++20 templates, exceptions, and RTTI across `.lib` ↔ `.elf` boundaries (on RISC-V omit `-fno-unwind-tables` so GCC emits `.eh_frame`, which `agy::reloc` zero-terminates and registers automatically).
+2. **µOS++ IIIe SMP threads & sync:** Include `agy-shlib/examples/agy_rtos.hpp` (`agy::rtos::Thread`, `Mutex`, `LockGuard<M>`, `CondVar`, `Semaphore`) — worker threads spawned by an app automatically inherit its `tlb-smmu` address space (CoW globals + 256 MB VRAM) and get their own per-thread `__cxa_get_globals` exception slot.
+3. **Give every virtual class (including custom `std::exception` subclasses) an out-of-line key function** (e.g., define its virtual destructor in its `.cpp` file) so GCC emits one strong vtable and `_ZTI*` RTTI record in `.rodata`.
+4. **Apps include `agy-shlib/examples/crt0_agy.c`** (runs `.init_array`, calls `main`, runs `.fini_array`). Libraries omit `crt0_agy.c`; `agy::reloc` runs their `.init_array` in topological dependency order (`libbroker` before `libcompute`).
+5. **256 MB extended virtual data:** Call `agy_vmalloc(size)` / `agy_vfree(ptr)` (from `agy-shlib/examples/agy_rt.h`) to allocate tens or hundreds of megabytes of virtual data seamlessly paged across SRAM → 6.47 MB PSRAM DMA Tier-1 swap → 1 GiB microSD Tier-2 swap!
 
 ## 8.2 Exact Standalone Compile Commands
 
