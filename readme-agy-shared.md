@@ -116,7 +116,7 @@ make -C agy-shlib/tests test
 1. **Native Linux C++ reciprocal virtual & multithreaded C++20 demos:**
    - `native_alpha` / `native_beta`: `libdsp.so` + `AlphaFilter` (`avg=7.50`) / `BetaFilter` (`avg=-1.00`).
    - `native_mt_cpp` / `native_mt_cpp2`: multi-library `libcompute.so → libbroker.so` with `BoundedQueue<T, 16>`, `StatsReducer<float/int32_t>`, cross-library `broker::RangeError` exceptions + RTTI `dynamic_cast`, and concurrent worker threads (`mean=37.00` and `mean=135.00`).
-2. **Integration suite (`test_agy_loader`) — 485 assertions, 0 failures:**
+2. **Integration suite (`test_agy_loader`) — 495 assertions, 0 failures:**
    - **Test 1–5:** Tiered `mem_mgr` (Tier 0 SRAM + Tier 1 PSRAM + elastic TLB frames), `sd_fat_cache` LRU cache, `flash_store` CRC-32 dual-copy persistence, and `sym_index` ODR weak/strong rules.
    - **Test 6 (Real ARM & RISC-V `ET_REL` — `libdsp` + 3 apps):** Links `libdsp` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
    - **Test 7 (Real ARM & RISC-V `ET_REL` — Complex C++20 Multi-Lib + Templates + Exceptions + RTTI + µOS++ RTOS):** Verifies transitive `libcompute → libbroker` resolution (**0 veneers** between libs so RTTI `_ZTI*` resolves directly in Flash XIP), ARM `.ARM.exidx` and zero-terminated RISC-V `.eh_frame` registration, Mode A ↔ Mode B upgrade, and **0 B leaked**.
@@ -127,7 +127,7 @@ make -C agy-shlib/tests test
 Look for the final summary line:
 
 ```text
-  Agy-ShLib Test Suite: 485 passed, 0 failed
+  Agy-ShLib Test Suite: 495 passed, 0 failed
 ```
 
 ## 4.2 Live ARM Cortex-M33 Hardware-Emulation Tests in QEMU (`qemu-test`)
@@ -141,8 +141,8 @@ make -C agy-shlib/tests qemu-test
 Expected output:
 
 ```text
-  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 41 passed, 0 failed
-  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 43 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 43 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 45 passed, 0 failed
 ```
 
 ## 4.3 Optional On-Board Self-Test Firmware (`-DAGY_BOARD_TEST=ON`)
@@ -163,10 +163,10 @@ It writes the example modules and 14 test modules to the main folder of the card
 
 | ISA | First start | After a restart | Main stack never used (of 12,288 B) |
 |---|---|---|---:|
-| ARM | 41 passed, 0 failed | 42 passed, 0 failed | 7,716 B |
-| RISC-V | 40 passed, 0 failed | 41 passed, 0 failed | 5,440 B |
+| ARM | 43 passed, 0 failed | 44 passed, 0 failed | 7,732 B |
+| RISC-V | 42 passed, 0 failed | 43 passed, 0 failed | 5,296 B |
 
-The image of this test is larger than 512 KB, so in this build only, the Flash store starts at `0x10100000` instead of `0x10080000`.
+The image of this test is larger than 1 MB, so in this build only, the Flash store starts at `0x10180000` instead of `0x10080000`.
 
 After a restart there is one more check: `app_alpha` must start from the Flash with nothing linked again.
 
@@ -198,8 +198,8 @@ Each build produces **both** the bootable RP2350 firmware `.elf` **and** the SD-
 
 | Preset | Firmware ELF | SD-Card Folder (`*.lib`, `*.elf`) | `.text` Size | Tier 0 SRAM Arena | Tier 1 PSRAM |
 |---|---|---|---:|---:|---:|
-| `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 210,540 B | **360 KB** (90 frames) | **8 MB** (256 MB VRAM) |
-| `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 252,262 B | **336 KB** (84 frames) | **8 MB** (256 MB VRAM) |
+| `agy-arm` | `build/agy-arm/agy-shlib-arm.elf` | `build/agy-arm/sdcard/` | 211,640 B | **360 KB** (90 frames) | **8 MB** (256 MB VRAM) |
+| `agy-riscv` | `build/agy-riscv/agy-shlib-riscv.elf` | `build/agy-riscv/sdcard/` | 253,578 B | **336 KB** (84 frames) | **8 MB** (256 MB VRAM) |
 
 Each `sdcard/` directory contains **eight** pure-relocation (`ET_REL`) modules (where `<arch>` is `arm` or `riscv`):
 
@@ -351,7 +351,7 @@ You can author and deploy your own single-copy shared libraries and apps straigh
 6. **Lib → App variables & App RTTI (`extern int app_var;`, `_ZTI*`):** Supported natively via per-ASID `tlb-smmu` data pages (up to 32 variables in total, 16 per app, and 128 pages of 4 KB for all together) when the app is built with `-fdata-sections -T agy-shlib/ld/agy_app_rel.ld` (default for all `.elf` apps). Two concurrent apps sharing one `.lib` stay fully isolated at the same virtual address. Apps built without `-fdata-sections` are still refused cleanly with `data_import` and the symbol's name. For hot values, a getter function or library-owned base class is still faster than a ~2 µs virtual-memory trap.
 7. **File names:** up to 23 characters, ending in `-arm.lib` / `-riscv.lib` for libraries. The loader looks at up to 64 libraries of its ISA on the card.
 8. **Only the functions that somebody gives:** a module can use what is in the `AGY_EXP` list of `agy-shlib/core/cpp_runtime.cpp`, in `agy-shlib/libcxx/symbols.txt`, and what other modules export. If an app needs another function, the loader refuses it (`symbol_not_found`, with the name). If a library does, the app starts, and stops with `called unbound external app symbol veneer` when the function is called.
-9. **The standard C++ library** (`std::vector`, `std::string`, `std::map`, `std::function`, `std::thread`, `std::mutex`, `std::counting_semaphore`, ...) works with `libcxx-arm.lib` / `libcxx-riscv.lib` on the card. The build makes it in `sdcard/`. Compile with `-fexceptions -frtti -fno-builtin-printf` and without `-ffreestanding`. There is one copy for all apps, and each app has its own heap. Not there: `<iostream>`, `<sstream>`, `std::format`, `std::async`, `thread_local`, and a date (the clocks count from the start of the board) (full list: `cpp-agy.md`, section 5.5). **Add `-isystem agy-shlib/libcxx/include`:** it gives `std::thread` and `std::mutex`, and makes `std::shared_ptr` safe between threads, and all modules that hand one to each other must be built with it. On RISC-V do not add `-Wl,--gc-sections` to a module with exceptions: with `-r` the GNU linker damages the unwind table, and the first exception ends in a trap.
+9. **The standard C++ library** (`std::vector`, `std::string`, `std::map`, `std::function`, `std::thread`, `std::mutex`, `std::async`, `thread_local`, ...) works with `libcxx-arm.lib` / `libcxx-riscv.lib` on the card. The build makes it in `sdcard/`. Compile with `-fexceptions -frtti -fno-builtin-printf` and without `-ffreestanding`. There is one copy for all apps, and each app has its own heap. Not there: `<iostream>`, `<sstream>`, `std::format`, and a date (the clocks count from the start of the board) (full list: `cpp-agy.md`, section 5.5). **Add `-isystem agy-shlib/libcxx/include`:** it gives `std::thread` and `std::mutex`, and makes `std::shared_ptr` safe between threads, and all modules that hand one to each other must be built with it. On RISC-V do not add `-Wl,--gc-sections` to a module with exceptions: with `-r` the GNU linker damages the unwind table, and the first exception ends in a trap.
 10. **Small stacks:** 8 KB for an app, 6 KB for an `agy::rtos::Thread` unless it asks for more. Put big data in `agy_vmalloc()`.
 
 11. **`std::atomic`** works between threads on both cores, in apps and libraries: 1, 2 and 4 bytes with the processor's instructions, 8 bytes and more with a mutex in the firmware (never in an interrupt). In a library each access is a trap, so it is slow. Memory in the PSRAM is not safe for it: use a global variable or the stack.
@@ -417,7 +417,7 @@ The same `Agy-ShLib` design and `.lib`/`.elf` binary format run across both repo
 |---|---|---|
 | **Target board** | Waveshare RP2350-PiZero (16 MB Flash, 8 MB PSRAM) | Pico 2 (4 MB Flash) / WeAct RP2350B (16 MB Flash) |
 | **Virtual memory window (`libtlb_smmu`)** | **256 MB** (`0x60000000`–`0x6FFFFFFF`) | **32 MB** (`0x60000000`–`0x61FFFFFF`) |
-| **Free dynamic Tier 0 SRAM arena** | **360 KB** ARM / **336 KB** RISC-V | **236 KB** ARM / **208 KB** RISC-V |
+| **Free dynamic Tier 0 SRAM arena** | **360 KB** ARM / **336 KB** RISC-V | **232 KB** ARM / **208 KB** RISC-V |
 | **L2 page tables & swap bitmap** | PSRAM (512 KB + 32 KB → 0 B SRAM) | Internal SRAM (96 KB + 32 KB) |
 | **Tier 1 dynamic pool (linker/cache/spill)** | **1 MB PSRAM** (16-sector / 8 KB FAT32 LRU) | Internal SRAM (8-sector / 4 KB FAT32 LRU) |
 | **Swap tiers & latency** | **~6.47 MB PSRAM DMA (~130 µs)** → 1 GiB SD | Direct microSD Partition 2 (~1.2–2.0 ms) |

@@ -107,6 +107,8 @@ Both apps and shared libraries use the exact `-fno-pic -r` partial-link toolchai
 - **The standard C++ library** is one more shared library, `libcxx-{arm,riscv}.lib`, which `agy-shlib/libcxx/mk_libcxx.py` takes from the compiler's `libstdc++`, `libc` and `libm` (list: `symbols.txt`). It never has a second copy of what the firmware exports. Modules that use it are built without `-ffreestanding`. Each app has its own heap (`core/app_heap.*`), which the loader gives back with the app. Rules: `readme-agy-shared.md`, section 8.1.
 - **`std::thread`, `std::mutex`, `std::condition_variable`, `std::call_once`**: the same header folder gives the compiler's headers a thread interface over the `agy_*` functions; what they expect from a library with threads is in `libcxx/glue.cpp`. Each object holds a handle; the kernel's part is in the SRAM. `run_loaded_app` waits for the detached threads of an app before it destroys its static objects.
 - **`std::atomic::wait`, `std::counting_semaphore`, `std::latch`, `std::barrier`, `std::jthread`**: one list of waiting threads for all modules, in `core/wait_list.cpp`, with the address of the variable as the key. Semaphore, latch, barrier and stop token have their own headers in `libcxx/include`: they count with `agy_count_add`, so they work in the PSRAM too.
+- **`std::future`, `std::async`, `thread_local`**: `future.cc` and `emutls.cc` of the stdc++ package in `agy-shlib/stdcpp`, unchanged. What they need is in `libcxx/tls.cpp`: a record for each thread. The firmware keeps one pointer for each thread (`agy_thread_set_data`) and calls its end function when the thread ends, or after `main`.
+- **Exceptions between threads** (`std::exception_ptr`): the firmware exports the functions of `libsupc++`. On RISC-V it links the version with atomic instructions, because two cores can count the users of one exception. An exception is therefore in the SRAM; four places are kept for when the SRAM is full.
 - **`std::shared_ptr`** between threads: `agy-shlib/libcxx/include` comes before the compiler's headers and tells them that there are threads. Each change of a counter is a call of the firmware (`agy_count_add`, `agy_count_cas` in `core/atomic_rt.*`): the processor's instructions in the SRAM and in virtual memory, the lock of both cores in the PSRAM.
 - **`std::atomic`** in modules: what the compiler does not do inline is a call to the firmware (`core/atomic_rt.*`). On ARM, `tlb_mpu_install()` marks the SRAM shareable, or the inline `LDREX`/`STREX` of one core would not see the other core. Limits: `cpp-agy.md`, section 5.6.
 - **`-mlong-calls` (ARM)** ensures every cross-module call compiles to a 32-bit `R_ARM_ABS32` literal load + `blx` (or `MOVW`/`MOVT`), reaching freely between Flash (`0x10xxxxxx`), SRAM veneers (`0x20xxxxxx`), and VRAM (`0x61xxxxxx`).
@@ -131,7 +133,7 @@ private:
     struct slot_t {
         uint32_t hash;      // FNV-1a hash of the mangled name
         uint32_t addr;      // Final run address (Thumb bit 0 preserved on ARM!)
-        uint32_t name_off;  // Offset in the index's own copy of the names
+        uint32_t hash2;     // Another hash: with the length, enough to know the name
         uint16_t name_len;
         uint8_t  bind;      // global > weak; veneer = late-bound app import
         uint8_t  used;
@@ -523,9 +525,9 @@ Because microSD (SPI0) reads take milliseconds and Flash programming takes ~81 m
 
 Instead of carving 520 KB SRAM into five rigid `.bss` arrays at compile time, `Agy-ShLib` initializes one **Unified Dynamic Memory Manager (`mem_mgr`)** right after kernel `.data`/`.bss` and boot stack (about 136–140 KB on ARM without the L2 tables and the bitmap, 12 KB of it the main stack; ~446 KB in UnixMixt):
 
-- **Base Pico 2 (no PSRAM):** After reserving the 48-table L2 pool (96 KB) and 32 KB swap bitmap (which can optionally be trimmed to match the actual SD swap partition size!), **236 KB (ARM) or 208 KB (RISC-V) of contiguous SRAM** enters `mem_mgr` as a single 4 KB-page-granular arena:
+- **Base Pico 2 (no PSRAM):** After reserving the 48-table L2 pool (96 KB) and 32 KB swap bitmap (which can optionally be trimmed to match the actual SD swap partition size!), **232 KB (ARM) or 208 KB (RISC-V) of contiguous SRAM** enters `mem_mgr` as a single 4 KB-page-granular arena:
   - **Bottom-up allocations (short-lived & variable-size):** App heaps, stacks, C++ objects, Adaptive SRAM Veneer slabs, temporary linker symbol hash table, FAT32 sector cache.
-  - **Top-down elastic TLB frames:** `tlb-smmu` owns a guaranteed **floor of 16 frames (64 KB)** and opportunistically borrows **all remaining idle 4 KB pages (up to 59 frames = 236 KB on ARM)** as resident VRAM cache! When an app starts or grows its heap, `mem_mgr` calls `tlb_frames_lend()` (evicting clean frames first, dirty frames to swap if needed); when the app exits, `tlb_frames_return()` immediately expands the VRAM cache back to maximum size.
+  - **Top-down elastic TLB frames:** `tlb-smmu` owns a guaranteed **floor of 16 frames (64 KB)** and opportunistically borrows **all remaining idle 4 KB pages (up to 58 frames = 232 KB on ARM)** as resident VRAM cache! When an app starts or grows its heap, `mem_mgr` calls `tlb_frames_lend()` (evicting clean frames first, dirty frames to swap if needed); when the app exits, `tlb_frames_return()` immediately expands the VRAM cache back to maximum size.
 - **No moving blocks, low fragmentation:** Because RP2350 SRAM has no hardware remapping, opposing-ends placement (small/long-lived veneer & runtime allocations at one end, 4 KB TLB frames & large app blocks at the other) avoids heap fragmentation without needing compaction.
 
 ![Unified dynamic memory manager: Pico 2 SRAM-only vs. RP2350B + 8 MB PSRAM](docs/figures/agy_shared_lib/04_dynamic_sram_psram_map.svg){width=100%}
@@ -548,11 +550,11 @@ At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory
 
 | Target / Verification Suite | Measured Result |
 |---|---|
-| **ARM Cortex-M33 SMP (`agy-arm`)** | **203.7 KB** Flash (`__flash_image_end = 0x10032ED8`, leaving **15.5 MB** XIP store); **360 KB** (`90` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20026000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
+| **ARM Cortex-M33 SMP (`agy-arm`)** | **206.7 KB** Flash (`__flash_image_end = 0x10033AE4`, leaving **15.5 MB** XIP store); **360 KB** (`90` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20026000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
 | **RISC-V Hazard3 SMP (`agy-riscv`)** | **244.7 KB** Flash (`__flash_image_end = 0x1003D2C8`, leaving **15.5 MB** XIP store); **336 KB** (`84` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x2002C000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
-| **Host + Cross-ISA + 8 MB PSRAM Test Suite (`make -C agy-shlib/tests test`)** | **485 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals (`ALPHA` 7.50, `BETA` -1.00), real ARM & RISC-V `ET_REL` single-copy `libdsp` (`shlib_links = 1` across 3 apps + warm hit with 0 Flash writes), `avg_probes = 1.01` / `1.09`, SD cache hit rate **98.5% / 98.3%**, and **Test 7** (8 MB PSRAM + 256 MB VRAM `0x6F001000` / `0x6F000000` Mode B veneers + zero SRAM/PSRAM leaks) |
-| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **41 passed, 0 failed** (SRAM only), **43 passed, 0 failed** (8 MB PSRAM) |
-| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | ARM **41 passed, 0 failed** on the first start and **42 passed, 0 failed** after a restart, RISC-V **40** and **41**; main stack (12,288 B) never used: 7,716 B on ARM, 5,440 B on RISC-V |
+| **Host + Cross-ISA + 8 MB PSRAM Test Suite (`make -C agy-shlib/tests test`)** | **495 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals (`ALPHA` 7.50, `BETA` -1.00), real ARM & RISC-V `ET_REL` single-copy `libdsp` (`shlib_links = 1` across 3 apps + warm hit with 0 Flash writes), `avg_probes = 1.01` / `1.09`, SD cache hit rate **98.5% / 98.3%**, and **Test 7** (8 MB PSRAM + 256 MB VRAM `0x6F001000` / `0x6F000000` Mode B veneers + zero SRAM/PSRAM leaks) |
+| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **43 passed, 0 failed** (SRAM only), **45 passed, 0 failed** (8 MB PSRAM) |
+| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | ARM **43 passed, 0 failed** on the first start and **44 passed, 0 failed** after a restart, RISC-V **42** and **43**; main stack (12,288 B) never used: 7,732 B on ARM, 5,296 B on RISC-V |
 
 ## 8.3 Minimal Tiered Allocator API (`core/mem_mgr.hpp`)
 
