@@ -29,7 +29,9 @@ root.
    user's call).
 2. Both roots (`cmake --preset` also clones the pinned µOS++; no patch is
    applied, `patches/` is history; report the warning "not built on the pinned
-   commit": then `build/xpacks` is an old clone, and the build is not valid):
+   commit": then `build/xpacks` is an old clone, and the build is not valid; a
+   line "applying … patch(es)" means a trial patch in `patches/<package>/`, or a
+   branch older than 1 January 2027: report it too):
    ```sh
    cmake --preset arm   && cmake --build --preset arm
    cmake --preset riscv && cmake --build --preset riscv
@@ -66,4 +68,4 @@ tree         : clean | changed: <files>
 Then the errors and warnings, verbatim. End with: board tests are for the
 user to run (`./shell.sh --root arm --all`, `./shell.sh --root riscv --all`,
 `--test`). A complete `--all` boot self-test on the PiZero is ARM 471 / 0 (1 skip), RISC-V 469 / 0 (4 skips)
-(µOS++ 8.1, 31 December 2026).
+(µOS++ 8.1, 1 January 2027).
