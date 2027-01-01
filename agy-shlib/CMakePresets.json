@@ -1,0 +1,32 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "agy-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "environment": {
+        "PATH": "${sourceDir}/../xpacks/.bin:$penv{PATH}"
+      }
+    },
+    {
+      "name": "agy-arm",
+      "displayName": "Agy-ShLib RP2350-PiZero ARM (16 MB Flash, 8 MB PSRAM, 256 MB VRAM)",
+      "inherits": "agy-base",
+      "binaryDir": "${sourceDir}/../build/agy-arm",
+      "toolchainFile": "${sourceDir}/../cmake/toolchains/arm-none-eabi-gcc.cmake"
+    },
+    {
+      "name": "agy-riscv",
+      "displayName": "Agy-ShLib RP2350-PiZero RISC-V (16 MB Flash, 8 MB PSRAM, 256 MB VRAM)",
+      "inherits": "agy-base",
+      "binaryDir": "${sourceDir}/../build/agy-riscv",
+      "toolchainFile": "${sourceDir}/../cmake/toolchains/riscv-none-elf-gcc.cmake"
+    }
+  ],
+  "buildPresets": [
+    { "name": "agy-arm", "configurePreset": "agy-arm" },
+    { "name": "agy-riscv", "configurePreset": "agy-riscv" }
+  ]
+}
