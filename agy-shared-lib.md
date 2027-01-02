@@ -69,12 +69,12 @@ A direct audit of the repository's source code (`tlb_smmu/`, `tests/rp2350-unix-
 
 # 3. Minimal System Architecture (`Agy-ShLib`)
 
-`Agy-ShLib` trims the host firmware down to **five main components (about 7,600 lines in total** excluding `libtlb_smmu` and the header-only relocation appliers):
+`Agy-ShLib` trims the host firmware down to **five main components (about 12,000 lines in total** excluding `libtlb_smmu` and the header-only relocation appliers):
 
 1. **`mem_mgr` (Unified Dynamic Memory Manager):** Owns all free internal SRAM as one dynamic 4 KB-page-backed pool (with elastic TLB frame lending) and seamlessly activates Tier 1 external PSRAM if detected at boot.
 2. **`tlb_smmu` (Extended Virtual Data & Isolated Library Globals):** Supplies 32 MB (SRAM-only) or 256 MB (PSRAM-extended) virtual memory per app (`tlb_vmalloc`/`tlb_mmap`), plus the fixed virtual window (`0x61B00000`–`0x61EFFFFF`) that gives single-copy shared libraries isolated per-app writable globals.
 3. **`sd_fat_cache` (FAT32 + Sector Cache):** Reads `.elf` and `.lib` files from the main folder of Partition 1 (subfolders are not searched) through a dynamic 4–8 KB sector LRU cache, and shares the card with the raw swap of Partition 2 under one lock (`SIO spinlock 30`). The shell can list and delete files.
-4. **`flash_store` (Persistent Single-Copy XIP Store):** Manages QSPI Flash above the tiny kernel (168–211 KB kernel leaves **~3.5 MB** Flash store on a 4 MB Pico 2 — 3.5× larger than UnixMixt's 1 MB store! — or **~15.5 MB** on a 16 MB WeAct board). Stores only two object kinds:
+4. **`flash_store` (Persistent Single-Copy XIP Store):** Manages QSPI Flash above the tiny kernel (204–247 KB kernel leaves **~3.5 MB** Flash store on a 4 MB Pico 2 — 3.5× larger than UnixMixt's 1 MB store! — or **~15.5 MB** on a 16 MB WeAct board). Stores only two object kinds:
    - **`FK_SHLIB`** — **one single linked copy** per shared library (`.text` + `.rodata` + sorted `.ARM.exidx` + hashed export table + external-import veneer list + 4 KB-aligned `.data`/`.bss` template).
    - **`FK_APP`** — one linked copy per main app (`.text` + `.rodata` + sorted `.ARM.exidx` + export table + initial globals template).
 5. **`agy::reloc` (New Bidirectional Single-Copy Loader + Minimal C++ Runtime):** Extends `scl::reloc` with the Unified Hashed Symbol Index, ODR strong/weak resolution, Adaptive SRAM Veneers, and a minimal exported C/C++ runtime (`malloc`/`free`, `operator new`/`delete`, `__cxa_pure_virtual`, `__cxa_atexit`, `__cxa_guard_*`, optional EHABI/DWARF unwinder, `tlb_*`, `printf`).
@@ -182,17 +182,26 @@ When `agy::reloc` links `Lib` into Flash once and encounters an undefined symbol
 
 ### Mode A — Single-App Fast Path (Default when 1 app is active or all active apps share target)
 
-| ISA | Machine Code Written Into 16-Byte SRAM Veneer `sram_veneers[k]` | Cost & ABI Safety |
-|---|---|---|
-| **ARM Cortex-M33** | `ldr pc, [pc, #0]` (`0xF8DF 0xF000`) followed by `.word target_addr` (8 bytes!) | **~12 ns (3 cycles), 0 traps.** Clobbers **zero** registers (`r0–r3`, `s0–s15`, `r4–r12`, `sp`, `lr`, stack args all 100% preserved!). |
-| **RISC-V Hazard3** | `lui t0, %hi(target)` ; `jalr x0, %lo(target)(t0)` (8 bytes!) | **~12 ns (3 cycles), 0 traps.** Uses only ABI scratch `t0` (`x5`); `a0–a7`, `ra`, `sp`, stack args 100% preserved! |
+The loader writes all four words of a slot once. Between the two modes it changes **only the first word**:
+
+| ISA | Word 0 in Mode A | Words 1 to 3, the same in both modes | Cost & ABI Safety |
+|---|---|---|---|
+| **ARM Cortex-M33** | `ldr.w pc, [pc, #4]` | `ldr.w pc, [r12]` ; `.word target` ; `.word 0x6F000000 + k*4` | **~12 ns, 0 traps.** Clobbers **no** register: `r0–r12`, `s0–s15`, `sp`, `lr` and the stack arguments stay. |
+| **RISC-V Hazard3** | `lui t0, %hi(&target_word[k])` | `lw t0, %lo(...)(t0)` ; `jalr x0, 0(t0)` ; `nop` | **A few cycles, 0 traps.** Uses only the scratch register `t0`. |
 
 ### Mode B — Concurrent Multi-App Path (2+ apps running simultaneously with different targets for slot `k`)
 
-| ISA | Machine Code Written Into 16-Byte SRAM Veneer `sram_veneers[k]` | Cost & ABI Safety |
-|---|---|---|
-| **ARM Cortex-M33** | `ldr.w r12, [pc, #8]` ; `ldr.w r12, [r12]` ; `bx r12` ; `nop` ; `.word (0x61B00000 + k*4)` (16 bytes) | **~2.1 µs (1 Soft-TLB hit per `Lib→App` call), 0 Flash writes, SMP-safe.** Clobbers only AAPCS intra-procedure scratch `r12` (`IP`); preserves `r0–r3`, hard-float `s0–s15`, `sp`, `lr`, and 5th+ stack args! |
-| **RISC-V Hazard3** | `lui t0, %hi(0x61B00000 + k*4)` ; `lw t0, %lo(...)(t0)` ; `jalr x0, 0(t0)` (12 bytes) | **~2.1 µs (1 Soft-TLB hit per `Lib→App` call), 0 Flash writes, SMP-safe.** Uses only the scratch register `t0` (`x5`). |
+| ISA | Word 0 in Mode B | What happens | Cost & ABI Safety |
+|---|---|---|---|
+| **ARM Cortex-M33** | `ldr.w r12, [pc, #8]` | `r12` = `0x6F000000 + k*4`; word 1 jumps to the address that is stored there for the app that runs | **~2.1 µs (1 Soft-TLB hit per `Lib→App` call), 0 Flash writes.** Clobbers only the scratch register `r12` (`IP`). |
+| **RISC-V Hazard3** | `lui t0, %hi(0x6F000000 + k*4)` | Word 1 loads the address for the app that runs, word 2 jumps | **~2.1 µs, 0 Flash writes.** Uses only the scratch register `t0`. |
+
+**Why only one word.** While the loader changes a slot, the other core may be inside it. A 32-bit word that is aligned is read whole, so the other core sees the old first word or the new one, and both lead to a right target. When a slot was changed in several writes, a core could run a mixture of both.
+
+- Before a slot goes to Mode B, the addresses for each app are already in the table.
+- Before it goes back to Mode A, the word with the target is written first, and then, after a barrier (`DSB`, `ISB` / `fence`), word 0.
+- **RISC-V:** the target of Mode A is not in the slot. It is in a table of one word for each slot (512 × 4 = 2 KB of SRAM, at a 4 KB boundary), so that `lw` has the same low 12 bits in both modes, and only `lui` changes.
+- The board test checks it: core 1 calls through a slot without a pause while core 0 starts and ends a second app 20 times.
 
 > **Why this works seamlessly for C++ vtables (`_ZTV*`)!**
 > Because `V_k` is a real executable function address (with bit 0 = 1 on Thumb), storing `V_k` inside a single-copy Flash library's `.rodata` vtable means a virtual call `obj->base_method()` loads `V_k` from the vtable and jumps directly into `sram_veneers[k]`, which tail-jumps straight to the active app's implementation with `this` (`r0`/`a0`) and all parameters untouched!
@@ -202,9 +211,9 @@ When `agy::reloc` links `Lib` into Flash once and encounters an undefined symbol
 Because every shared library is loaded **one time in one Flash extent (`FK_SHLIB`)** and shared by **many apps** both sequentially and concurrently, `agy::reloc` enforces four lightweight lifecycle invariants:
 
 1. **Zero re-linking for Apps 2..N:** When `App_1` loads `libdsp-arm.lib`, it links once into Flash (`0x10082000`). When `App_2`, `App_3`, ..., `App_N` launch (either later or simultaneously), they attach to the same copy: no relocation and no Flash writes. A library no running app uses is read once from the card to check its CRC-32; one in use is not read at all.
-2. **Automatic Mode A ↔ Mode B veneer transitions:** `shlib_handle::refcount` tracks active attached apps. At `refcount == 1`, veneers run in **Mode A** (~12 ns direct jump). As soon as a second concurrent app (`refcount >= 2`) binds a different target for slot `k`, the loader atomically switches `sram_veneers[k]` to **Mode B** (per-ASID `0x61B00000 + k*4`) with `DSB`/`ISB` — without pausing running threads or modifying Flash. When concurrency drops back to 1, slots collapse back to Mode A.
+2. **Automatic Mode A ↔ Mode B veneer transitions:** `shlib_handle::refcount` tracks active attached apps. At `refcount == 1`, veneers run in **Mode A** (~12 ns direct jump). As soon as a second concurrent app (`refcount >= 2`) binds a different target for slot `k`, the loader switches `sram_veneers[k]` to **Mode B** (per-ASID `0x61B00000 + k*4`) with one 32-bit write — without pausing running threads or modifying Flash. When concurrency drops back to 1, slots collapse back to Mode A.
 3. **Partial-subset / guarded binding for unrelated apps:** If `App_3` uses `libdsp`'s `IFilter` API without implementing `app::IHostService` (needed only by `DspMonitor`), `agy::reloc` binds `App_3`'s unused veneer entries to a safe `__agy_unresolved_trap` stub instead of failing load. Thus many different apps with different subsets of callbacks can safely share the **exact same single library image**.
-4. **Small SRAM footprint:** The per-ASID table (one 4 KB VRAM page) has room for 1,024 slots; the firmware keeps 512 veneers (`kMaxVeneerSlots`) in one fixed 8 KB SRAM block, whose address is part of `runtime_abi_id()`. When all apps exit (`refcount == 0`), `FK_SHLIB` remains in the Flash for reuse, also after a restart.
+4. **Small SRAM footprint:** The per-ASID table (one 4 KB VRAM page) has room for 1,024 slots; the firmware keeps 512 veneers (`kMaxVeneerSlots`) in one fixed 8 KB SRAM block (RISC-V: and 2 KB for the targets), whose address is part of `runtime_abi_id()`. When all apps exit (`refcount == 0`), `FK_SHLIB` remains in the Flash for reuse, also after a restart.
 
 ### When a Linked Copy Is Used Again, and When It Is Linked Again
 
@@ -546,13 +555,14 @@ Instead of carving 520 KB SRAM into five rigid `.bss` arrays at compile time, `A
 
 ## 8.2 Active 8 MB QMI PSRAM Usage on `cortex-m33-pico2-smp-8.x` (Tier 1)
 
-At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory()` with `.psram_ram` on RISC-V), QMI CS1 (GPIO47) initializes and tunes the **8 MB QSPI PSRAM** at 250 MHz system clock. `Agy-ShLib` divides the 8 MB PSRAM into **four exact, non-overlapping regions** synchronized with `tlb_smmu/src/ports/rp2350_uos_smp*.cpp` (`TLB_PSRAM_SWAP_OFF = 0x180000`):
+At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory()` with `.psram_ram` on RISC-V), QMI CS1 (GPIO47) initializes and tunes the **8 MB QSPI PSRAM** at 250 MHz system clock. `Agy-ShLib` divides the 8 MB PSRAM into **five exact, non-overlapping regions** synchronized with `tlb_smmu/src/ports/rp2350_uos_smp*.cpp` (`TLB_PSRAM_SWAP_OFF = 0x180000`):
 
 | PSRAM Range (Cached Alias) | Size | Owner & Purpose in `Agy-ShLib` |
 |---|---:|---|
 | `0x11000000`–`0x1107FFFF` | **512 KB** | **256 × 2 KB `libtlb_smmu` L2/L1/VMA Page Tables** → unlocks full **256 MB VRAM** (`0x60000000`–`0x6FFFFFFF`, with **15 MB** fixed shared-lib window `0x6F000000`–`0x6FEFFFFF` + 1 MB global SHM `0x6FF00000`) with **0 bytes of SRAM L2 overhead**. |
 | `0x11080000`–`0x1117FFFF` | **1,024 KB** | **Tier 1 Dynamic PSRAM Pool (`mem_mgr`, `mem_tier::ext_pref` / `any`)**: hosts the linker's `sym_index` hash table, chunked relocation scratch (`chunk_buf`, `exidx_arr`, `imp_list`), a doubled **16-sector (8 KB) FAT32 LRU cache**, and transparent **app spill heaps** when Tier 0 SRAM is full. |
-| `0x11180000`–`0x117F7FFF` *(DMA: `0x15180000`)* | **~6.47 MB** | **Tier-1 Fast Swap (`TLB_SWAP_TIERED`)**: RP2350 DMA copies evicted 4 KB VRAM pages through the uncached alias `0x15180000` in **~130 µs** (10×–15× faster than SD, zero microSD wear for working sets ≤ 6.5 MB!), spilling cold pages to **1 GB microSD Partition 2** only when full. |
+| `0x11180000`–`0x111FFFFF` | **512 KB** | **Direct shared memory between apps (`agy::shm`)**: named segments for apps on both cores, without a trap. See `agy-spawn.md`. |
+| `0x11200000`–`0x117F7FFF` *(DMA: `0x15200000`)* | **~5.97 MB** | **Tier-1 Fast Swap (`TLB_SWAP_TIERED`)**: RP2350 DMA copies evicted 4 KB VRAM pages through the uncached alias `0x15200000` in **~130 µs** (10×–15× faster than SD, zero microSD wear for working sets ≤ 5.9 MB!), spilling cold pages to **1 GB microSD Partition 2** only when full. |
 | `0x117F8000`–`0x117FFFFF` | **32 KB** | **Swap Bitmap (`g_swap_bitmap`)**: 1 bit per 4 KB swap slot up to 1 GB combined PSRAM + SD swap — **0 bytes of SRAM overhead**. |
 
 > **Critical RP2350 Hardware Safety Rule (QMI XIP-Off Flash Programming).**
@@ -562,11 +572,11 @@ At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory
 
 | Target / Verification Suite | Measured Result |
 |---|---|
-| **ARM Cortex-M33 SMP (`agy-arm` / `agy-shell-arm`)** | **193.8 KB** Flash (`agy-shell-arm`, leaving **15.5 MB** XIP store); **392 KB** (`98` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
-| **RISC-V Hazard3 SMP (`agy-riscv` / `agy-shell-riscv`)** | **234.8 KB** Flash (`agy-shell-riscv`, leaving **15.5 MB** XIP store); **364 KB** (`91` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
-| **Host + Cross-ISA + 8 MB PSRAM + `sym_db` Test Suite (`make -C agy-shlib/tests test`)** | **1,528 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals, real ARM & RISC-V `ET_REL` single-copy libs, 8 MB PSRAM + 256 MB VRAM, and persistent per-ISA Mini-LSM `sym_db` (37 → 4 SD opens on `app_work`, 191 → 126 on `app_many`) |
-| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **60 passed, 0 failed** (SRAM only), **62 passed, 0 failed** (8 MB PSRAM, 3,440 B stack never used); plus interactive `qemu-shell` / `qemu-shell-psram` |
-| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V (2 Jan 2027)** | ARM **54 passed, 0 failed** (stack headroom **3,628 B**), RISC-V **53 passed, 0 failed** (stack headroom **3,312 B**) — including live `sym_db` sync & indexing on real FAT32 microSD |
+| **ARM Cortex-M33 SMP (`agy-arm` / `agy-shell-arm`)** | **205.4 KB** Flash (`agy-shell-arm`, leaving **15.5 MB** XIP store); **392 KB** (`98` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
+| **RISC-V Hazard3 SMP (`agy-riscv` / `agy-shell-riscv`)** | **247.2 KB** Flash (`agy-shell-riscv`, leaving **15.5 MB** XIP store); **364 KB** (`91` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
+| **Host + Cross-ISA + 8 MB PSRAM + `sym_db` Test Suite (`make -C agy-shlib/tests test`)** | **1,695 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals, real ARM & RISC-V `ET_REL` single-copy libs, 8 MB PSRAM + 256 MB VRAM, and persistent per-ISA Mini-LSM `sym_db` (37 → 4 SD opens on `app_work`, 191 → 126 on `app_many`) |
+| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **92 passed, 0 failed** (SRAM only), **94 passed, 0 failed** (8 MB PSRAM, 2,224 B stack never used); plus interactive `qemu-shell` / `qemu-shell-psram` |
+| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V (2 Jan 2027)** | ARM **65 passed, 0 failed** (stack headroom **3,452 B**), RISC-V **64 passed, 0 failed** (stack headroom **3,120 B**) — including live `sym_db` sync & indexing on real FAT32 microSD |
 
 ## 8.3 Minimal Tiered Allocator API (`core/mem_mgr.hpp`)
 

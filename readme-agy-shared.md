@@ -10,7 +10,7 @@ date: "2 January 2027"
 
 1. **Single-copy shared libraries from pure relocatable ELF files (`ET_REL`):** Every shared library (`.lib`) and application (`.elf`) is compiled with `-fno-pic -r` (no `-fPIC`, no `-shared`, no GOT/PLT). Each `.lib` is linked **once** into **one** persistent 15.5 MB Flash XIP slot and shared by many apps sequentially or concurrently, with isolated per-app Copy-on-Write (CoW) globals at fixed virtual address `0x6F001000+` (15 MB shared-lib window).
 2. **All-to-all external symbols and reciprocal C++ virtual classes:** Apps call into libraries, libraries call back into apps, and both directions support full C++ virtual inheritance (`lib` virtual class overridden by `app`, **and** `app` virtual class overridden by `lib`). Unresolved app callbacks inside a single-copy library bind through **Adaptive SRAM Import Veneers** (16-byte trampolines in Tier 0 SRAM: ~12 ns Mode A direct jump for one app, automatically upgrading to Mode B per-ASID dispatch at `0x6F000000 + k*4` for concurrent apps with zero Flash rewrites).
-3. **First-class 8 MB QMI PSRAM + 256 MB virtual data (`libtlb_smmu`) + 5-layer caching:** The unified tiered memory manager (`mem_mgr`) partitions the 8 MB PSRAM cleanly alongside internal SRAM — freeing **+128 KB of internal SRAM**, expanding `libtlb_smmu` VRAM from **32 MB → 256 MB**, giving the linker and FAT32 cache a **1 MB Tier 1 PSRAM pool**, and adding **~6.47 MB of ~130 µs Tier-1 PSRAM DMA swap** in front of the 1 GiB microSD cold swap.
+3. **First-class 8 MB QMI PSRAM + 256 MB virtual data (`libtlb_smmu`) + 5-layer caching:** The unified tiered memory manager (`mem_mgr`) partitions the 8 MB PSRAM cleanly alongside internal SRAM — freeing **+128 KB of internal SRAM**, expanding `libtlb_smmu` VRAM from **32 MB → 256 MB**, giving the linker and FAT32 cache a **1 MB Tier 1 PSRAM pool**, and adding **~5.97 MB of ~130 µs Tier-1 PSRAM DMA swap** in front of the 1 GiB microSD cold swap.
 4. **Persistent per-ISA microSD symbol database (`agy::symdb::sym_db`):** A power-fail-safe Mini-LSM database (`SYMA_A/B.IDX` + `SYMA.LOG` for ARM; `SYMR_A/B.IDX` + `SYMR.LOG` for RISC-V) indexing **all defined non-local symbols** of up to 256 `.lib`/`.elf` modules per ISA. Uses fast single-pass in-RAM compaction in Tier 1 PSRAM, acts as a last-resort fallback in `agy::reloc` (cutting cold-load SD opens by up to **9.25×**), auto-syncs at mount, self-heals on CRC change, and exposes interactive `symdb` shell commands (including a 30-line paged terminal viewer). See `agy-sym-db.md` / `agy-sym-db.pdf`.
 
 ## How the 8 MB QMI PSRAM Is Partitioned
@@ -19,14 +19,15 @@ date: "2 January 2027"
 |---|---:|---|
 | `0x11000000`–`0x1107FFFF` | **512 KB** | 256 × 2 KB `libtlb_smmu` L2/L1/VMA page tables → full **256 MB VRAM** (`0x60000000`–`0x6FFFFFFF`), **0 B SRAM overhead** |
 | `0x11080000`–`0x1117FFFF` | **1,024 KB** | **Tier 1 Dynamic PSRAM Pool** (`mem_mgr`): `sym_index`, 16-sector (8 KB) FAT32 LRU cache, relocation scratch, spill heaps |
-| `0x11180000`–`0x117F7FFF` | **~6.47 MB** | **Tier-1 Fast Swap** (`TLB_PSRAM_SWAP_OFF = 0x180000`, DMA alias `0x15180000`, ~130 µs/page) → 1 GiB SD Tier-2 swap |
+| `0x11180000`–`0x111FFFFF` | **512 KB** | **Direct shared memory between apps** (`agy_shm_open`, see `agy-spawn.md`) |
+| `0x11200000`–`0x117F7FFF` | **~5.97 MB** | **Tier-1 Fast Swap** (`TLB_PSRAM_SWAP_OFF = 0x200000`, DMA alias `0x15200000`, ~130 µs/page) → 1 GiB SD Tier-2 swap |
 | `0x117F8000`–`0x117FFFFF` | **32 KB** | Swap bitmap (covers up to 1 GiB combined PSRAM + SD swap), **0 B SRAM overhead** |
 
 > **QMI XIP-off Flash safety:** Whenever `flash_store` programs QSPI Flash, the QMI controller briefly pauses XIP (making both Flash and PSRAM momentarily inaccessible). Therefore `mem_mgr` strictly pins the 4 KB `sector_buf`, Adaptive SRAM Veneers, and active thread stacks in **Tier 0 internal SRAM** (`mem_tier::sram_only`).
 
 ## Patch-Free `smp-8.1` Foundation
 
-Branch `agy-tlb-smmu-shared-8.x` is based on the updated **`smp-8.1`** branch (`5abfba5`), where all µOS++ IIIe SMP and RP2350 patches have been upstreamed. **`scripts/clone-deps.sh`** clones pinned commits of µOS++ IIIe, Cortex-M/RISC-V ports, RP2xxx device support, and `SCL-shared-new` into `build/xpacks` with **zero local patches applied**, and `agy-shlib/CMakeLists.txt` runs it automatically at configure time.
+Branch `agy-tlb-smmu-symdb-8.x` is based on the updated **`smp-8.1`** branch (`5abfba5`), where all µOS++ IIIe SMP and RP2350 patches have been upstreamed. **`scripts/clone-deps.sh`** clones pinned commits of µOS++ IIIe, Cortex-M/RISC-V ports, RP2xxx device support, and `SCL-shared-new` into `build/xpacks` with **zero local patches applied**, and `agy-shlib/CMakeLists.txt` runs it automatically at configure time.
 
 ---
 
@@ -118,7 +119,7 @@ make -C agy-shlib/tests test
 1. **Native Linux C++ reciprocal virtual & multithreaded C++20 demos:**
    - `native_alpha` / `native_beta`: `libdsp.so` + `AlphaFilter` (`avg=7.50`) / `BetaFilter` (`avg=-1.00`).
    - `native_mt_cpp` / `native_mt_cpp2`: multi-library `libcompute.so → libbroker.so` with `BoundedQueue<T, 16>`, `StatsReducer<float/int32_t>`, cross-library `broker::RangeError` exceptions + RTTI `dynamic_cast`, and concurrent worker threads (`mean=37.00` and `mean=135.00`).
-2. **Integration suite (`test_agy_loader`) — 1,528 assertions, 0 failures:**
+2. **Integration suite (`test_agy_loader`) — 1,695 assertions, 0 failures:**
    - **Test 1–5:** Tiered `mem_mgr` (Tier 0 SRAM + Tier 1 PSRAM + elastic TLB frames), `sd_fat_cache` LRU cache, `flash_store` CRC-32 dual-copy persistence, and `sym_index` ODR weak/strong rules.
    - **Test 6 (Real ARM & RISC-V `ET_REL` — `libdsp` + 3 apps):** Links `libdsp` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
    - **Test 7 (Real ARM & RISC-V `ET_REL` — Complex C++20 Multi-Lib + Templates + Exceptions + RTTI + µOS++ RTOS):** Verifies transitive `libcompute → libbroker` resolution (**0 veneers** between libs so RTTI `_ZTI*` resolves directly in Flash XIP), ARM `.ARM.exidx` and zero-terminated RISC-V `.eh_frame` registration, Mode A ↔ Mode B upgrade, and **0 B leaked**.
@@ -129,12 +130,14 @@ make -C agy-shlib/tests test
    - **Test 13 (libraries that need each other):** a ring of three, on ARM and RISC-V: every address that one has of another (variables, type information, `inline` variables), two apps at once, a changed file, a restart, a copy missing from the flash or the card, a power loss at any moment of the link, little memory, and a small flash store.
    - **Test 14 (the sizes of the tables):** 32 libraries with 320 functions and 32 variables for one app, a ring of 16, names of 63 characters, 16 apps, 150 libraries and 150 apps one after the other, little memory, and the number of files that one start opens.
    - **Test 15 and 16 (libraries named in the arguments):** only those files are read, and three libraries that need each other give the same right result for all 16 ways to name them.
+   - **Test 18 (`spawn` and shared memory):** the command line of `spawn`, `wait`, `kill`; segments in 2 KB and 512 KB, two apps and the system as users of one segment, a name that is removed while the segment is open, an app that ends without closing.
+   - **Import slots:** a change between Mode A and Mode B writes one word of each slot, on ARM and RISC-V.
    - **Persistent Mini-LSM `sym_db` Suite:** dual-ISA isolation (`SYMA_*` vs. `SYMR_*`), all defined non-local exports for `.lib` and `.elf`, posting-list priority (`LIB+GLOBAL > LIB+WEAK > APP+GLOBAL > APP+WEAK`), single-pass and 16-bucket compaction A/B flips, power-cut recovery, external PC sync, 30-line paged `symdb dump`, and cold-load benchmarks (`app_work`: **37 → 4** SD opens; `app_many`: **191 → 126** SD opens).
 
 Look for the final summary line:
 
 ```text
-  Agy-ShLib Test Suite: 1528 passed, 0 failed
+  Agy-ShLib Test Suite: 1695 passed, 0 failed
 ```
 
 ## 4.2 Live ARM Cortex-M33 Hardware-Emulation Tests in QEMU (`qemu-test` & `qemu-shell`)
@@ -148,8 +151,8 @@ make -C agy-shlib/tests qemu-test
 Expected output:
 
 ```text
-  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 60 passed, 0 failed
-  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 62 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 92 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 94 passed, 0 failed
 ```
 
 To jump straight into the **interactive QEMU shell** without running the test suite:
@@ -173,12 +176,16 @@ It writes the example modules and the test modules to the main folder of the car
 
 **What each test brings, which libraries and apps it has, and how they are built and used:** the tables in `cpp-agy.md`, section 12.
 
-**Measured on the Waveshare RP2350-PiZero (8 MB PSRAM), 2 January 2027 (with `sym_db`):**
+**Measured on 2 January 2027 (with `sym_db`, `spawn` and shared memory):**
 
-| ISA | Result | Main stack never used (of 12,288 B) |
-|---|---|---:|
-| ARM | **54 passed, 0 failed** | **3,628 B** |
-| RISC-V | **53 passed, 0 failed** | **3,312 B** |
+| Board | ISA | Result | Main stack never used (of 12,288 B) |
+|---|---|---|---:|
+| Pico 2 (SRAM-only, 2 KB Direct SHM) | ARM | **65 passed, 0 failed** | **3,452 B** |
+| Pico 2 (SRAM-only, 2 KB Direct SHM) | RISC-V | **64 passed, 0 failed** | **3,120 B** |
+| RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | ARM | **65 passed, 0 failed** | **3,452 B** |
+| RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | RISC-V | **64 passed, 0 failed** | **3,120 B** |
+
+On ARM there is one check more than on RISC-V (`LDREX`/`STREX` in virtual memory).
 
 The image of this test is larger than 1 MB, so in this build only, the Flash store starts at `0x10180000` instead of `0x10080000`.
 
@@ -339,13 +346,13 @@ Sample status block on UART0 (Waveshare RP2350-PiZero ARM, first boot, a card wi
 ```text
 === Agy-ShLib Status (RP2350 + 8 MB QMI PSRAM) ===
   Tier 0 SRAM : 392 KB total, 0 KB used, 0/98 pages lent (TLB floor 16)
-  Tier 1 PSRAM: ACTIVE (8 MB QMI) @ 125 MHz (dyn pool 0/1024 KB, L2 512 KB -> 256 MB VRAM, swap 6624 KB)
+  Tier 1 PSRAM: ACTIVE (8 MB QMI) @ 125 MHz (dyn pool 0/1024 KB, L2 512 KB -> 256 MB VRAM, swap 6112 KB)
   Tiered Swap : PSRAM fast R=0 W=0 | SD cold R=0 W=0
   Flash XIP   : 15872 KB store, 36 KB used, 1 shlibs (1-copy), 3 apps
   Loader      : shlib links=1 hits=3 | app links=3 hits=1 | veneers=3 (A=3 B=0)
 ```
 
-Notice the proof points: **`Tier 0 SRAM: 392 KB total, 0 KB used`**, **`Tier 1 PSRAM: ACTIVE (8 MB QMI)`** with **`256 MB VRAM`** and **`6624 KB`** fast Tier-1 swap, **`1 shlibs (1-copy)`**, **`shlib links=1 hits=3`**, and **zero leaks** in both SRAM and PSRAM!
+Notice the proof points: **`Tier 0 SRAM: 392 KB total, 0 KB used`**, **`Tier 1 PSRAM: ACTIVE (8 MB QMI)`** with **`256 MB VRAM`** and **`6112 KB`** fast Tier-1 swap, **`1 shlibs (1-copy)`**, **`shlib links=1 hits=3`**, and **zero leaks** in both SRAM and PSRAM!
 
 ## 7.4 Interactive UART0 Shell (`agy-arm:/# ` / `agy-riscv:/# `)
 
@@ -357,7 +364,11 @@ After the boot self-check finishes, the firmware opens an interactive **UART0 CL
 | `rm <name \| pattern>` | Delete file(s) from microSD FAT32: exact filename (`rm app_gamma-arm.elf`), glob (`rm *.elf`), or wildcard all (`rm *`), also pruning stale idle Flash cache entries |
 | `run <app> [p1 ...] [(lib1, ...)]` | Load and run an app (short names auto-resolve to `-arm.elf` / `-riscv.elf`, e.g., `run app_alpha` or `run app_work p1 p2 (libwork)`). Parameters `p1 ... pn` go strictly to `main(argc, argv)`; shared libraries inside `(...)` (comma- or space-separated) are searched first. You can also omit `run` and type `<app> [p1 ...] [(lib1, ...)]` directly when `<app>` is on the SD card |
 | `demo [app1 app2]` | Concurrent SMP multi-app demo (defaults to `app_alpha` + `app_beta`; try `demo app_mt_cpp app_mt_cpp2`) proving single-copy `.lib` sharing and live **Mode A → Mode B → Mode A** SRAM veneers at `0x6F000000` |
-| `ps` | Show active running apps, ASID slots, Flash XIP addresses, and SRAM globals |
+| `spawn [-w] <a1> [a2 ...] \| <a1> [p1...] [(l1,...)] ; <a2> ...` | Launch 1..16 apps concurrently in background (`-w`/`--wait`: wait synchronously) with full per-app `main()` params and `(libs)` (e.g., `spawn app_prod --count 64 ; app_cons --count 64 --unlink` or `spawn app_alpha (libdsp) app_beta (libdsp)`) |
+| `wait [pid \| all]` | Wait for background spawned job(s) to finish and print exit status. `Ctrl-C` ends the waiting, not the jobs |
+| `kill <pid \| name \| all>` | Cooperatively stop running background job(s) via `agy_should_stop()` |
+| `shm [rm <name> \| clear]` | Inspect Direct Shared RAM (**2 KB** SRAM / **512 KB** PSRAM) and Virtual TLB SHM (1 MB VRAM), unlink a named segment, or all of them. The memory of a segment that is still open is free when the last app closes it |
+| `ps` | Show active & background jobs (`PID`, `ASID`, `STATE`, `LIBS`, `CODE_XIP`, `NAME`) |
 | `libs` | Inspect all single-copy Flash XIP shared libraries (`refcount`, 256 MB VRAM CoW VA `0x6F001000+`) and every Adaptive SRAM Import Veneer slot (`ModeA(12ns)` vs. `ModeB(ASID)`) |
 | `mem` | Print Tier 0 SRAM, Tier 1 8 MB PSRAM, tiered PSRAM/SD swap counters, Flash XIP store, and loader telemetry |
 | `symdb [status\|dump\|find <sym>\|sync [--crc]\|compact\|rebuild]` | Inspect and maintain the persistent per-ISA microSD symbol database (`SYMA_*` on ARM, `SYMR_*` on RISC-V). `symdb dump` (aliases `list`, `show`) displays all indexed modules and every exported symbol with its `[L/A][G/W][F/O]` provider list, **pausing every 30 lines** (`Enter`/`Space` to continue, `q` to quit) |
@@ -451,7 +462,7 @@ The same `Agy-ShLib` design and `.lib`/`.elf` binary format run across both repo
 | **Free dynamic Tier 0 SRAM arena** | **392 KB** ARM / **364 KB** RISC-V | **264 KB** ARM / **240 KB** RISC-V |
 | **L2 page tables & swap bitmap** | PSRAM (512 KB + 32 KB → 0 B SRAM) | Internal SRAM (96 KB + 32 KB) |
 | **Tier 1 dynamic pool (linker/cache/spill)** | **1 MB PSRAM** (16-sector / 8 KB FAT32 LRU) | Internal SRAM (8-sector / 4 KB FAT32 LRU) |
-| **Swap tiers & latency** | **~6.47 MB PSRAM DMA (~130 µs)** → 1 GiB SD | Direct microSD Partition 2 (~1.2–2.0 ms) |
+| **Swap tiers & latency** | **~5.97 MB PSRAM DMA (~130 µs)** → 1 GiB SD | Direct microSD Partition 2 (~1.2–2.0 ms) |
 | **Shared-library fixed VA window** | `0x6F000000`–`0x6FEFFFFF` (**15 MB**) | `0x61B00000`–`0x61EFFFFF` (4 MB) |
 | **Single-copy `.lib` & C++ virtuals** | Identical (zero app code changes!) | Identical (zero app code changes!) |
 
@@ -479,6 +490,8 @@ pandoc readme-agy-shared.md -o readme-agy-shared.pdf --from=markdown \
 - **CMake error: `Expected xPack toolchain in .../xpacks/.bin`:** Always configure via presets (`cd agy-shlib && cmake --preset agy-arm`), and run `xpm install` in the repo root first.
 - **CMake error during `scripts/clone-deps.sh`:** Check network access, or delete any pre-`smp-8.1` `build/xpacks` directory and re-run `./scripts/clone-deps.sh`.
 - **`warning: no FAT32 card detected` on UART0:** Ensure the microSD card is seated firmly and Partition 1 was formatted with `scripts/format-sdcard.sh`.
+- **`symdb status` says `NOT COMPLETE`:** the card is full or could not be read. Apps still start, more slowly. Make room on the card, then `symdb sync`.
+- **`agy_shm_open` gives no memory:** `shm` shows what is in use. A segment with `(removed, still open)` goes when its last app ends. Without PSRAM there are only 2 KB for all.
 - **OpenOCD cannot attach to a stuck board:** Always run Step 1 (`set RESCUE 1`) before Step 2 (`program ... verify`).
 - **`load '...' failed: data_import <symbol>`:** the app was built without `-fdata-sections -T agy-shlib/ld/agy_app_rel.ld`, or another app uses the library, which would have to be linked again for a larger variable (see rule 6 in section 8.1).
 - **`load '...' failed: symbol_not_found`:** the `.lib` that has the symbol is not on the card, its name is longer than 63 characters, or the app uses a function that nobody gives (rule 8 in section 8.1). The loader prints the name. If it is a function of the standard library, add it to `agy-shlib/libcxx/symbols.txt`.
