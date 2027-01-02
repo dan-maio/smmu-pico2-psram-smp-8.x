@@ -485,6 +485,8 @@ The script expects the XV-Link probe (`0416:5951`). For RISC-V, write `riscv` in
 PROBE="0x1993 0x2021" QUIRK=enable .claude/skills/agy-shlib/agy-brd.sh pico2 arm
 ```
 
+A WCH-Link in CMSIS-DAP mode is `PROBE="0x1a86 0x8011"`, without `QUIRK`. It is slow: the flash and the verify take 3 to 4 minutes.
+
 `QUIRK=enable` is for older probes. Use it if the flash stops with `Failed to write memory`, always at the end of a block.
 
 ## 8.3 One Chosen Test, Then the Shell
