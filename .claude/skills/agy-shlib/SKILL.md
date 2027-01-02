@@ -27,6 +27,7 @@ SD card, board; shell only, all tests, one test; keep it right, it has a PDF too
 | `agy-shlib/core/mem_mgr.*` | SRAM arena shared with the TLB frames, PSRAM pool |
 | `agy-shlib/core/flash_store.*` | linked copies in the flash, two directories |
 | `agy-shlib/core/sd_fat_cache.*` | sector cache for the card |
+| `agy-shlib/core/load_report.*` | option `-p` of `run`, `spawn`, `demo`: addresses and caches after a load (board, QEMU and PC tests) |
 | `agy-shlib/core/cpp_runtime.*` | functions exported to modules, `runtime_abi_id()` |
 | `agy-shlib/core/app_heap.*` | a heap and an atexit list for each app |
 | `agy-shlib/core/atomic_rt.*` | `std::atomic` for modules: what the compiler does not do inline |
@@ -47,8 +48,8 @@ Layout here: veneer table `0x6F000000`, library globals from `0x6F001000`, Libâ†
 ## Build and test
 
 ```sh
-make -C agy-shlib/tests test        # PC tests: 1695 passed, 0 failed
-make -C agy-shlib/tests qemu-test   # QEMU: 92 / 0 (SRAM), 94 / 0 (PSRAM)
+make -C agy-shlib/tests test        # PC tests: 1706 passed, 0 failed
+make -C agy-shlib/tests qemu-test   # QEMU: 96 / 0 (SRAM), 98 / 0 (PSRAM)
 cd agy-shlib && cmake --preset agy-arm && cmake --build --preset agy-arm
 ```
 
@@ -129,7 +130,7 @@ Run the first line, then the second, for each ISA. About one to two minutes each
 
 | Board | Name | Probe | Arm | RISC-V |
 |---|---|---|---|---|
-| PiZero | `pizero` | `0416:5951` (XV-Link) | 65 / 0 | 64 / 0 |
+| PiZero | `pizero` | `0416:5951` (XV-Link) | 67 / 0 | 66 / 0 |
 
 The count stays at 0 / 0 for more than 30 s: the card does not answer (UART:
 `tlb_sd_init failed (rc=-10)`; later 1 / 1, `card mounted`). Do not run it again:

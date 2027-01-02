@@ -143,6 +143,7 @@ add_executable (${FW_NAME}
   "${PROJECT_SOURCE_DIR}/core/atomic_rt.cpp"
   "${PROJECT_SOURCE_DIR}/core/wait_list.cpp"
   "${PROJECT_SOURCE_DIR}/core/sd_fat_cache.cpp"
+  "${PROJECT_SOURCE_DIR}/core/load_report.cpp"
   "${PROJECT_SOURCE_DIR}/core/sym_db.cpp"
   "${PROJECT_SOURCE_DIR}/core/flash_store.cpp"
   "${PROJECT_SOURCE_DIR}/core/cpp_runtime.cpp"

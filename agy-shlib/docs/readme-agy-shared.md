@@ -137,7 +137,7 @@ make -C agy-shlib/tests test
 Look for the final summary line:
 
 ```text
-  Agy-ShLib Test Suite: 1695 passed, 0 failed
+  Agy-ShLib Test Suite: 1706 passed, 0 failed
 ```
 
 ## 4.2 Live ARM Cortex-M33 Hardware-Emulation Tests in QEMU (`qemu-test` & `qemu-shell`)
@@ -151,8 +151,8 @@ make -C agy-shlib/tests qemu-test
 Expected output:
 
 ```text
-  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 92 passed, 0 failed
-  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 94 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (SRAM-only): 96 passed, 0 failed
+  QEMU ARM Cortex-M33 Live Suite (8 MB PSRAM): 98 passed, 0 failed
 ```
 
 To jump straight into the **interactive QEMU shell** without running the test suite:
@@ -180,10 +180,10 @@ It writes the example modules and the test modules to the main folder of the car
 
 | Board | ISA | Result | Main stack never used (of 12,288 B) |
 |---|---|---|---:|
-| Pico 2 (SRAM-only, 2 KB Direct SHM) | ARM | **65 passed, 0 failed** | **3,452 B** |
-| Pico 2 (SRAM-only, 2 KB Direct SHM) | RISC-V | **64 passed, 0 failed** | **3,120 B** |
-| RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | ARM | **65 passed, 0 failed** | **3,452 B** |
-| RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | RISC-V | **64 passed, 0 failed** | **3,120 B** |
+| Pico 2 (SRAM-only, 2 KB Direct SHM) | ARM | **67 passed, 0 failed** | **3,444 B** |
+| Pico 2 (SRAM-only, 2 KB Direct SHM) | RISC-V | **66 passed, 0 failed** | **3,120 B** |
+| RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | ARM | **67 passed, 0 failed** | **3,444 B** |
+| RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | RISC-V | **66 passed, 0 failed** | **3,120 B** |
 
 On ARM there is one check more than on RISC-V (`LDREX`/`STREX` in virtual memory).
 
@@ -366,6 +366,7 @@ After the boot self-check finishes, the firmware opens an interactive **UART0 CL
 | `ls [pattern]` | List files on microSD FAT32 Partition 1 (supports `*` and `?` globs, e.g., `ls *.lib`) |
 | `rm <name \| pattern>` | Delete file(s) from microSD FAT32: exact filename (`rm app_gamma-arm.elf`), glob (`rm *.elf`), or wildcard all (`rm *`), also pruning stale idle Flash cache entries |
 | `run <app> [p1 ...] [(lib1, ...)]` | Load and run an app (short names auto-resolve to `-arm.elf` / `-riscv.elf`, e.g., `run app_alpha` or `run app_work p1 p2 (libwork)`). Parameters `p1 ... pn` go strictly to `main(argc, argv)`; shared libraries inside `(...)` (comma- or space-separated) are searched first. You can also omit `run` and type `<app> [p1 ...] [(lib1, ...)]` directly when `<app>` is on the SD card |
+| `run -p ...`, `spawn -p ...`, `demo -p ...` | The same commands, and print after the load the addresses of each app and library (code, virtual and real data) and the caches used (`README.md`, section 9.4) |
 | `demo [app1 app2]` | Concurrent SMP multi-app demo (defaults to `app_alpha` + `app_beta`; try `demo app_mt_cpp app_mt_cpp2`) proving single-copy `.lib` sharing and live **Mode A → Mode B → Mode A** SRAM veneers at `0x6F000000` |
 | `spawn [-w] <a1> [a2 ...] \| <a1> [p1...] [(l1,...)] ; <a2> ...` | Launch 1..16 apps concurrently in background (`-w`/`--wait`: wait synchronously) with full per-app `main()` params and `(libs)` (e.g., `spawn app_prod --count 64 ; app_cons --count 64 --unlink` or `spawn app_alpha (libdsp) app_beta (libdsp)`) |
 | `wait [pid \| all]` | Wait for background spawned job(s) to finish and print exit status. `Ctrl-C` ends the waiting, not the jobs |

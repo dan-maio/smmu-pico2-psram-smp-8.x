@@ -575,8 +575,8 @@ At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory
 | **ARM Cortex-M33 SMP (`agy-arm` / `agy-shell-arm`)** | **205.7 KB** Flash (`agy-shell-arm`, leaving **15.5 MB** XIP store); **384 KB** (`96` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
 | **RISC-V Hazard3 SMP (`agy-riscv` / `agy-shell-riscv`)** | **247.5 KB** Flash (`agy-shell-riscv`, leaving **15.5 MB** XIP store); **356 KB** (`89` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
 | **Host + Cross-ISA + 8 MB PSRAM + `sym_db` Test Suite (`make -C agy-shlib/tests test`)** | **1,695 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals, real ARM & RISC-V `ET_REL` single-copy libs, 8 MB PSRAM + 256 MB VRAM, and persistent per-ISA Mini-LSM `sym_db` (37 → 4 SD opens on `app_work`, 191 → 126 on `app_many`) |
-| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **92 passed, 0 failed** (SRAM only), **94 passed, 0 failed** (8 MB PSRAM, about 2 KB of the main stack never used); plus interactive `qemu-shell` / `qemu-shell-psram` |
-| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V (2 Jan 2027)** | ARM **65 passed, 0 failed** (stack headroom **3,452 B**), RISC-V **64 passed, 0 failed** (stack headroom **3,120 B**) — including live `sym_db` sync & indexing on real FAT32 microSD |
+| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **96 passed, 0 failed** (SRAM only), **98 passed, 0 failed** (8 MB PSRAM, about 2 KB of the main stack never used); plus interactive `qemu-shell` / `qemu-shell-psram` |
+| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V (2 Jan 2027)** | ARM **67 passed, 0 failed** (stack headroom **3,444 B**), RISC-V **66 passed, 0 failed** (stack headroom **3,120 B**) — including live `sym_db` sync & indexing on real FAT32 microSD |
 
 ## 8.3 Minimal Tiered Allocator API (`core/mem_mgr.hpp`)
 
@@ -620,6 +620,7 @@ agy-shlib/
 │   ├── mem_mgr.{hpp,cpp}         # Dynamic SRAM + optional PSRAM tier (~360)
 │   ├── flash_store.{hpp,cpp}     # Dual-directory FK_SHLIB / FK_APP XIP store (~590)
 │   ├── sd_fat_cache.{hpp,cpp}    # Sector LRU cache over fat32.cpp (~250)
+│   ├── load_report.{hpp,cpp}     # Option -p: addresses and caches after a load (~170)
 │   ├── sym_db.{hpp,cpp}          # Per-ISA Mini-LSM SD symbol database (~2,510)
 │   ├── agy_shm.{hpp,cpp}         # Named memory segments shared by apps (~380)
 │   ├── cpp_runtime.{hpp,cpp}     # Exported functions, unwind hooks, threads (~1,180)
