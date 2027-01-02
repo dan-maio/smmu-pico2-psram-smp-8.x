@@ -63,9 +63,13 @@ checking that the diff holds no password or key. Never leave GitHub behind.
   the six images of both projects were byte for byte the same without patches as
   with them, and the board runs passed: PiZero Arm 471 / 0 (1 skip), RISC-V
   469 / 0 (4 skips).
-- **The branch `agy-tlb-smmu-shared-8.x`** has the smaller runtime `agy-shlib/` next
-  to this OS. It holds the change that ends the patches, so its builds apply none;
-  delete an older `build/xpacks` once. Work on agy is done directly on that branch.
+- **The branch `agy-tlb-smmu-symdb-8.x`** (before it `agy-tlb-smmu-shared-8.x`) has the
+  smaller runtime `agy-shlib/` next to this OS. Work on agy is done directly on it, in
+  the user's folder: test `smp-8.1` in a separate worktree (`board-test` skill).
+- **The SD card's lock cannot be taken twice by one core.** After a fault in a transfer
+  the next transfer starts the card again with the lock held, so `tlb_sd_init()` reads
+  only with `sd_read_raw()`, never with `tlb_sd_read_sectors()` (fixed 2027-01-02). The
+  check "files work after it" in `selftest_sys.hpp` asks for such a restart.
 - **A patch that µOS++ takes in** moves to `patches/<package>/merged/`, in the
   same commit as the pin that holds it: applied twice, or not at all, the build
   is wrong. Do not delete it. To check: the pinned commit's `include/`, `src/` and
