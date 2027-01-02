@@ -1,6 +1,6 @@
 # Agy-ShLib (8 MB PSRAM Edition) — Waveshare RP2350-PiZero
 
-Implementation of the architecture specified in [`../agy-shared-lib.md`](../agy-shared-lib.md) ([PDF](../agy-shared-lib.pdf)) on branch `agy-tlb-smmu-shared-8.x` for **RP2350B with 16 MB QSPI Flash, 520 KB SRAM, and 8 MB QMI QSPI PSRAM** (CS GP47).
+Implementation of the architecture specified in [`../agy-shared-lib.md`](../agy-shared-lib.md) ([PDF](../agy-shared-lib.pdf)) and [`../agy-sym-db.md`](../agy-sym-db.md) ([PDF](../agy-sym-db.pdf)) on branch `agy-tlb-smmu-symdb-8.x` for **RP2350B with 16 MB QSPI Flash, 520 KB SRAM, and 8 MB QMI QSPI PSRAM** (CS GP47).
 
 ## How 8 MB PSRAM Is Used
 
@@ -12,6 +12,8 @@ Implementation of the architecture specified in [`../agy-shared-lib.md`](../agy-
 | `0x117F8000`–`0x117FFFFF` | **32 KB** | Swap bitmap (1 GB max combined PSRAM + SD swap), **0 B SRAM overhead** |
 
 Because L2 tables (96 KB) and swap bitmap (32 KB) move off internal SRAM, **Tier 0 internal SRAM** keeps **392 KB on ARM (98 elastic 4 KB TLB frames) and 364 KB on RISC-V (91)** strictly for hot app objects, stacks, Adaptive SRAM Veneers, and QMI XIP-off Flash programming buffers (`sector_buf`).
+
+The persistent per-ISA SD-card symbol database (**`agy::symdb::sym_db`** — `SYMA_A/B.IDX` + `SYMA.LOG` for ARM, `SYMR_A/B.IDX` + `SYMR.LOG` for RISC-V) indexes all defined non-local symbols across up to 256 `.lib`/`.elf` modules per ISA, runs fast single-pass in-RAM compaction in Tier 1 PSRAM, acts as last-resort symbol fallback in `agy::reloc`, and exposes interactive `symdb` shell commands (`status`, 30-line paged `dump`, `find`, `sync [--crc]`, `compact`, `rebuild`).
 
 ## Quick Build & Test
 
@@ -31,6 +33,17 @@ cmake --preset agy-arm && cmake --build --preset agy-arm
 
 # RISC-V Hazard3 SMP (16 MB Flash, 15.5 MB XIP Store, 8 MB PSRAM, 256 MB VRAM)
 cmake --preset agy-riscv && cmake --build --preset agy-riscv
+
+# Interactive UART0 shell directly at boot (skip auto-run demos and board tests)
+cmake --preset agy-shell-arm   && cmake --build --preset agy-shell-arm
+cmake --preset agy-shell-riscv && cmake --build --preset agy-shell-riscv
+```
+
+Or launch the interactive shell directly in QEMU without running the full test suite:
+
+```sh
+make -C agy-shlib/tests qemu-shell-psram  # 8 MB PSRAM Cortex-M33 interactive shell
+make -C agy-shlib/tests qemu-shell        # SRAM-only Cortex-M33 interactive shell
 ```
 
 Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`, plus the C++20 multi-library template/exception/µOS++ SMP modules `libbroker-arm.lib`, `libcompute-arm.lib`, `app_mt_cpp-arm.elf`, `app_mt_cpp2-arm.elf`) onto FAT32 Partition 1 and flash `build/agy-arm/agy-shlib-arm.elf`.
@@ -43,4 +56,4 @@ Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`,
 cmake --preset agy-arm -DAGY_BOARD_TEST=ON && cmake --build --preset agy-arm
 ```
 
-The modules are inside this firmware: it writes them to the card, runs them and prints the result on UART0. RP2350-PiZero, 1 January 2027, 0 failed: ARM 52 passed, RISC-V 51, also after a restart. All tests in tables: [`../cpp-agy.md`](../cpp-agy.md), section 12. Details, and the rules for libraries: [`../readme-agy-shared.md`](../readme-agy-shared.md), sections 4.3 and 8.1.
+The modules are inside this firmware: it writes them to the card, syncs `sym_db`, runs them and prints the result on UART0. RP2350-PiZero, 2 January 2027, 0 failed: ARM **54 passed**, RISC-V **53 passed**. All tests in tables: [`../cpp-agy.md`](../cpp-agy.md), section 12. Details, and the rules for libraries: [`../readme-agy-shared.md`](../readme-agy-shared.md), sections 4.3 and 8.1.

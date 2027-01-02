@@ -36,6 +36,7 @@ set (AGY_STORE_BYTES 16252928) # 15.5 MB persistent single-copy XIP store!
 # The board test has all modules in its image; they need more than 1 MB, so in that
 # build (and only there) the store starts 1 MB later.
 option (AGY_BOARD_TEST "Run the board test at start, then the shell" OFF)
+option (AGY_SHELL_ONLY "Boot straight into the interactive UART0 shell without auto-running demos/tests" OFF)
 if (AGY_BOARD_TEST)
   set (AGY_STORE_BASE 0x10180000)
   math (EXPR AGY_STORE_BYTES "${AGY_STORE_BYTES} - 1048576")
@@ -141,6 +142,7 @@ add_executable (${FW_NAME}
   "${PROJECT_SOURCE_DIR}/core/atomic_rt.cpp"
   "${PROJECT_SOURCE_DIR}/core/wait_list.cpp"
   "${PROJECT_SOURCE_DIR}/core/sd_fat_cache.cpp"
+  "${PROJECT_SOURCE_DIR}/core/sym_db.cpp"
   "${PROJECT_SOURCE_DIR}/core/flash_store.cpp"
   "${PROJECT_SOURCE_DIR}/core/cpp_runtime.cpp"
   "${PROJECT_SOURCE_DIR}/loader/agy_reloc.cpp"
@@ -176,6 +178,9 @@ target_compile_definitions (${FW_NAME} PRIVATE
   ${MAIN_STACK_DEF}
 )
 
+if (AGY_SHELL_ONLY)
+  target_compile_definitions (${FW_NAME} PRIVATE "AGY_SHELL_ONLY=1")
+endif ()
 target_compile_options (${FW_NAME} PRIVATE
   -Os -g3 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-unused-parameter
   $<$<COMPILE_LANGUAGE:C>:-std=gnu11>

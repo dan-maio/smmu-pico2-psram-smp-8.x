@@ -522,7 +522,7 @@ Because microSD (SPI1) reads take milliseconds and Flash programming takes ~81 m
 |---|---|---|---|
 | **C1. Hardware QMI XIP Cache** | On-chip RP2350, 16 KB | Flash XIP instructions, `.rodata` C++ vtables, and PSRAM reads | ~4–8 ns hit; keeps Flash XIP execution within ~3.5% of SRAM speed (verified by `bigcpp` in `docs/big_code_and_data.md`). |
 | **C2. Per-Core Software TLB** | SRAM, 32 entries × 2 cores (ASID-tagged) | Extended VRAM data accesses & single-copy lib globals | Cuts translation from ~4 µs (2-level page walk) to **~2.1 µs**; context switches never flush the TLB. |
-| **C3. Unified Symbol Index + Flash Export Tables** | Temp dynamic SRAM hash table (link time) + persistent Flash hash arrays (`FK_SHLIB`) | External symbol resolution during `agy::reloc` linking | Replaces $O(R \cdot M \cdot S)$ linear ELF file scans with **$O(1)$ hash probes** — dramatic speedup on C++ apps/libs with hundreds of mangled symbols. |
+| **C3. Unified Symbol Index + Flash Export Tables + Persistent SD Symbol DB** | Temp dynamic SRAM hash table (link time) + persistent Flash hash arrays (`FK_SHLIB`) + per-ISA Mini-LSM SD index (`SYMA_*.IDX` / `SYMR_*.IDX`) | External symbol resolution & cold library discovery during `agy::reloc` linking | Replaces $O(R \cdot M \cdot S)$ linear ELF file scans with **$O(1)$ hash probes** and $O(\log N)$ SD fallback lookups — cutting cold-load SD opens by up to **9.25×** (`app_work`: 37 → 4). See `agy-sym-db.md` / `agy-sym-db.pdf`. |
 | **C4. FAT32 Cluster & Sector LRU Cache** | Dynamic SRAM, 4–8 KB (8–16 × 512 B sectors + cluster map) | Reading `.elf`/`.lib` headers, `.symtab`, `.strtab`, and `.rel`/`.rela` streams from SD | Eliminates redundant SPI1 sector fetches and FAT chain walks during discovery and chunked streaming. |
 | **C5. Persistent Flash Linked-Image Store + Tiered Swap** | 3.5–15.5 MB Flash (`FK_SHLIB` + `FK_APP`) + optional Tier-1 PSRAM swap | Warm app launches & cold VRAM page evictions | Warm launch verifies SD CRC32 and jumps to XIP in **milliseconds** (zero relinking, zero Flash erase/write). On PSRAM boards, Tier-1 swap (~130 µs DMA) shields microSD (~1.2–2.0 ms) by **10×–15×** and cuts SD wear to near zero. |
 
@@ -558,15 +558,15 @@ At early boot (`tlb_rp2350_early_init()` on ARM / `riscv_board_initialize_memory
 > **Critical RP2350 Hardware Safety Rule (QMI XIP-Off Flash Programming).**
 > On RP2350, Flash (QMI CS0) and PSRAM (QMI CS1) share the same QMI controller; during `mu_flash_run()`, XIP is disabled and **PSRAM is temporarily unreachable**. `agy::reloc` therefore allocates `sector_buf` (the 4 KB buffer passed to `mu_flash_run()`), **Adaptive SRAM Veneers**, and active app stacks strictly from **`mem_tier::sram_only`** (Tier 0 internal SRAM), while keeping the much larger `sym_index`, 16-sector FAT32 LRU cache, `chunk_buf`, `exidx_arr`, and app spill heaps in **`mem_tier::ext_pref`** (Tier 1 PSRAM)!
 
-### Measured Build & Verification Results (`cortex-m33-pico2-smp-8.x`, Branch `agy-tlb-smmu-shared-8.x`)
+### Measured Build & Verification Results (`cortex-m33-pico2-smp-8.x`, Branch `agy-tlb-smmu-symdb-8.x`)
 
 | Target / Verification Suite | Measured Result |
 |---|---|
-| **ARM Cortex-M33 SMP (`agy-arm`)** | **169.7 KB** Flash (`__flash_image_end = 0x1002A6DC`, leaving **15.5 MB** XIP store); **392 KB** (`98` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x2001E000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
-| **RISC-V Hazard3 SMP (`agy-riscv`)** | **210.8 KB** Flash (`__flash_image_end = 0x10034B50`, leaving **15.5 MB** XIP store); **364 KB** (`91` × 4 KB elastic frames) unified Tier 0 SRAM arena (`0x20025000`–`0x20080000`) + **8 MB QMI PSRAM** (`256 MB` VRAM) |
-| **Host + Cross-ISA + 8 MB PSRAM Test Suite (`make -C agy-shlib/tests test`)** | **1462 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals (`ALPHA` 7.50, `BETA` -1.00), real ARM & RISC-V `ET_REL` single-copy `libdsp` (`shlib_links = 1` across 3 apps + warm hit with 0 Flash writes), `avg_probes = 1.07` / `1.18`, SD cache hit rate **98.3% / 98.2%**, and **Test 7** (8 MB PSRAM + 256 MB VRAM `0x6F001000` / `0x6F000000` Mode B veneers + zero SRAM/PSRAM leaks) |
-| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **53 passed, 0 failed** (SRAM only), **55 passed, 0 failed** (8 MB PSRAM) |
-| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V** | ARM **52 passed, 0 failed**, RISC-V **51 passed, 0 failed**, also after a restart; main stack (12,288 B) never used: 5,604 B or more on ARM, 5,008 B or more on RISC-V |
+| **ARM Cortex-M33 SMP (`agy-arm` / `agy-shell-arm`)** | **193.8 KB** Flash (`agy-shell-arm`, leaving **15.5 MB** XIP store); **392 KB** (`98` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
+| **RISC-V Hazard3 SMP (`agy-riscv` / `agy-shell-riscv`)** | **234.8 KB** Flash (`agy-shell-riscv`, leaving **15.5 MB** XIP store); **364 KB** (`91` × 4 KB elastic frames) unified Tier 0 SRAM arena + **8 MB QMI PSRAM** (`256 MB` VRAM) |
+| **Host + Cross-ISA + 8 MB PSRAM + `sym_db` Test Suite (`make -C agy-shlib/tests test`)** | **1,528 passed, 0 failed** — verifies native Linux reciprocal C++ virtuals, real ARM & RISC-V `ET_REL` single-copy libs, 8 MB PSRAM + 256 MB VRAM, and persistent per-ISA Mini-LSM `sym_db` (37 → 4 SD opens on `app_work`, 191 → 126 on `app_many`) |
+| **QEMU ARM Cortex-M33 (`make -C agy-shlib/tests qemu-test`)** | **60 passed, 0 failed** (SRAM only), **62 passed, 0 failed** (8 MB PSRAM, 3,440 B stack never used); plus interactive `qemu-shell` / `qemu-shell-psram` |
+| **RP2350-PiZero board test (`-DAGY_BOARD_TEST=ON`), ARM and RISC-V (2 Jan 2027)** | ARM **54 passed, 0 failed** (stack headroom **3,628 B**), RISC-V **53 passed, 0 failed** (stack headroom **3,312 B**) — including live `sym_db` sync & indexing on real FAT32 microSD |
 
 ## 8.3 Minimal Tiered Allocator API (`core/mem_mgr.hpp`)
 
@@ -608,6 +608,7 @@ agy-shlib/
 │   ├── mem_mgr.{hpp,cpp}         # Dynamic SRAM + optional PSRAM tier (~360)
 │   ├── flash_store.{hpp,cpp}     # Dual-directory FK_SHLIB / FK_APP XIP store (~590)
 │   ├── sd_fat_cache.{hpp,cpp}    # Sector LRU cache over fat32.cpp (~230)
+│   ├── sym_db.{hpp,cpp}          # Per-ISA Mini-LSM SD symbol database (SYMA/SYMR)
 │   ├── cpp_runtime.{hpp,cpp}     # Exported functions, unwind hooks, threads (~1,110)
 │   ├── app_heap.{hpp,cpp}        # A heap and an atexit list for each app (~280)
 │   ├── atomic_rt.{hpp,cpp}       # std::atomic and the counters of shared_ptr (~290)
@@ -620,6 +621,7 @@ agy-shlib/
 ├── stdcpp/                       # StateOS stdc++ package, unchanged
 ├── ld/                           # Linker scripts of the firmware and the modules
 ├── examples/                     # libdsp, libbroker, libcompute and the five apps
+├── tools/                        # mk_symdb.py offline per-ISA SYMA/SYMR builder
 └── tests/
     ├── test_agy_loader.cpp       # PC tests with real ARM and RISC-V modules
     ├── qemu/                     # Cortex-M33 tests in QEMU
