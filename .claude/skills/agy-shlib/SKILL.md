@@ -144,6 +144,8 @@ already holds the same modules in its flash gives the restart number on the firs
 - **It replaces what is in the flash** and files with the same names on the card.
   Tell the user, and run it only when they say that the board is on.
 - Never open a serial port: the terminal is the user's. The script reads over SWD.
+- On the PiZero it can write over the app store of the `smp-8.1` shell (`0x10400000`): the
+  first `brd.sh` run after it then fails "flash: the store is consistent", once.
 - One run per probe.
 - Both ISAs run one after the other without a power cycle.
 - A silent UART is not proof of a cable fault: check the firmware first. The first
