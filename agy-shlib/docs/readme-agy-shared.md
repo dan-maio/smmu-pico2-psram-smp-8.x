@@ -42,7 +42,7 @@ Branch `agy-tlb-smmu-symdb-8.x` is based on the updated **`smp-8.1`** branch (`5
 | **`agy-shell-arm`** / **`agy-shell-riscv`** | Waveshare RP2350-PiZero ARM / RISC-V (interactive shell only, skips boot demos/tests) | 16 MB / **15.5 MB** | 520 KB SRAM + **8 MB PSRAM** / **256 MB VRAM** | SPI1 42 MHz |
 
 > **Using a standard Raspberry Pi Pico 2 (4 MB Flash, no PSRAM) or WeAct RP2350B?**
-> Use the sibling repository **`mmu-pico2-smp-8.x`** (same branch `agy-tlb-smmu-symdb-8.x`), which targets base Pico 2 / WeAct boards (SPI0 12 MHz, LED `GP25`, 32 MB VRAM) while keeping the exact same `agy::reloc` loader and C++ module format.
+> Use the sibling repository **`mmu-pico2-smp-8.x`** (same branch `agy-tlb-smmu-symdb-8.x`), which targets base Pico 2 / WeAct boards (SPI0 25 MHz, or 12 MHz if the test at the start fails, LED `GP25`, 32 MB VRAM) while keeping the exact same `agy::reloc` loader and C++ module format.
 
 ## Wiring (Waveshare RP2350-PiZero)
 
@@ -119,7 +119,7 @@ make -C agy-shlib/tests test
 1. **Native Linux C++ reciprocal virtual & multithreaded C++20 demos:**
    - `native_alpha` / `native_beta`: `libdsp.so` + `AlphaFilter` (`avg=7.50`) / `BetaFilter` (`avg=-1.00`).
    - `native_mt_cpp` / `native_mt_cpp2`: multi-library `libcompute.so → libbroker.so` with `BoundedQueue<T, 16>`, `StatsReducer<float/int32_t>`, cross-library `broker::RangeError` exceptions + RTTI `dynamic_cast`, and concurrent worker threads (`mean=37.00` and `mean=135.00`).
-2. **Integration suite (`test_agy_loader`) — 1,695 assertions, 0 failures:**
+2. **Integration suite (`test_agy_loader`) — 1,716 assertions, 0 failures:**
    - **Test 1–5:** Tiered `mem_mgr` (Tier 0 SRAM + Tier 1 PSRAM + elastic TLB frames), `sd_fat_cache` LRU cache, `flash_store` CRC-32 dual-copy persistence, and `sym_index` ODR weak/strong rules.
    - **Test 6 (Real ARM & RISC-V `ET_REL` — `libdsp` + 3 apps):** Links `libdsp` **once** (`shlib_links=1`), attaches `app_alpha`, `app_beta`, and `app_gamma`, verifies Mode A/B veneers, `__agy_unresolved_trap`, Flash vtables, warm cache hit (`0` relinks), and ~98.5% SD cache hit rate.
    - **Test 7 (Real ARM & RISC-V `ET_REL` — Complex C++20 Multi-Lib + Templates + Exceptions + RTTI + µOS++ RTOS):** Verifies transitive `libcompute → libbroker` resolution (**0 veneers** between libs so RTTI `_ZTI*` resolves directly in Flash XIP), ARM `.ARM.exidx` and zero-terminated RISC-V `.eh_frame` registration, Mode A ↔ Mode B upgrade, and **0 B leaked**.
@@ -183,6 +183,8 @@ It writes the example modules and the test modules to the main folder of the car
 |---|---|---|---:|
 | Pico 2 (SRAM-only, 2 KB Direct SHM) | ARM | **72 passed, 0 failed** | **3,444 B** |
 | Pico 2 (SRAM-only, 2 KB Direct SHM) | RISC-V | **71 passed, 0 failed** | **3,120 B** |
+| WeAct RP2350B (SRAM-only, 2 KB Direct SHM) | ARM | **72 passed, 0 failed** | **3,452 B** |
+| WeAct RP2350B (SRAM-only, 2 KB Direct SHM) | RISC-V | **71 passed, 0 failed** | **3,120 B** |
 | RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | ARM | **72 passed, 0 failed** | **3,444 B** |
 | RP2350-PiZero (8 MB PSRAM, 512 KB Direct SHM) | RISC-V | **71 passed, 0 failed** | **3,120 B** |
 
