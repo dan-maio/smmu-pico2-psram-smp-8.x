@@ -1,8 +1,8 @@
 /**
  * @file main.cpp
- * @brief Minimal RP2350 Agy-ShLib Firmware (~320 LOC):
+ * @brief RP2350 Agy-ShLib Firmware (~1,100 lines):
  *        Unified Dynamic SRAM (+ auto PSRAM Tier 1) + libtlb_smmu +
- *        SPI0 FAT32 Sector LRU Cache + Single-Copy Flash XIP Store + agy::reloc.
+ *        SPI1 FAT32 Sector LRU Cache + Single-Copy Flash XIP Store + agy::reloc.
  */
 
 #include "agy_shell.hpp"
@@ -990,9 +990,9 @@ int os_main(int, char**) {
 
     tlb_uos_smp_launch_core1();
 
-    // 3. Mount FAT32 Partition 1 on SPI0 microSD & sync persistent Mini-LSM symbol DB.
+    // 3. Mount FAT32 Partition 1 on SPI1 microSD & sync persistent Mini-LSM symbol DB.
     if (fat32_mount(&s_fs) == 0) {
-        std::printf("[agy] FAT32 mounted on SPI0 microSD\n");
+        std::printf("[agy] FAT32 mounted on SPI1 microSD\n");
         agy::symdb::sym_db_io dbio{
             symdb_list_root, symdb_open_rw, symdb_read, symdb_write, symdb_sync,
             symdb_close, symdb_remove, symdb_file_size, sd_open_file, sd_close_file, nullptr};
@@ -1072,7 +1072,7 @@ int os_main(int, char**) {
     }
 #endif
 
-    // 7. Enter interactive UART0 CLI shell (ls, rm <name|*>, run, demo, ps, libs, mem, flash-clear)!
+    // 7. Enter interactive UART0 CLI shell (all commands: cmd_help() in agy_shell.cpp).
     agy::shell_env sh{};
     sh.machine        = kHostMachine;
     sh.loader         = &s_loader;

@@ -1,7 +1,7 @@
 # Agy-ShLib (8 MB PSRAM Edition): Waveshare RP2350-PiZero (16 MB Flash, 520 KB SRAM, 8 MB QMI PSRAM)
 #
 # Reuses libtlb_smmu, µOS++ IIIe SMP, and SCL's header-only ARM/RISC-V relocation
-# appliers from /home/dan/Downloads/cortex-m33/cortex-m33-pico2-smp-8.x.
+# appliers from the parent repository.
 #
 # Configure & build:
 #   cd agy-shlib
