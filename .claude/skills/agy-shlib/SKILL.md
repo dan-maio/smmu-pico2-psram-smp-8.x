@@ -50,8 +50,8 @@ Layout here: veneer table `0x6F000000`, library globals from `0x6F001000`, Libâ†
 ## Build and test
 
 ```sh
-make -C agy-shlib/tests test        # PC tests: 1716 passed, 0 failed
-make -C agy-shlib/tests qemu-test   # QEMU: 101 / 0 (SRAM), 103 / 0 (PSRAM)
+make -C agy-shlib/tests test        # PC tests: 1844 passed, 0 failed
+make -C agy-shlib/tests qemu-test   # QEMU: 115 / 0 (SRAM), 117 / 0 (PSRAM)
 cd agy-shlib && cmake --preset agy-arm && cmake --build --preset agy-arm
 ```
 
@@ -59,7 +59,7 @@ Presets: `agy-arm`, `agy-riscv` (PiZero). Build both ISAs after every change. `b
 commits (`scripts/clone-deps.sh`, no patches): with the warning "not built on the
 pinned commit" the build is not valid. Move the old folder away and build again.
 
-Sizes on 2 January 2027: Arm 210,576 B text, 384 KB arena (96 frames); RISC-V 253,466 B, 356 KB (89).
+Sizes on 2 January 2027: Arm 217,400 B text, 384 KB arena (96 frames); RISC-V 260,250 B, 356 KB (89).
 
 ## The standard C++ library (`libcxx`)
 
@@ -112,7 +112,17 @@ Sizes on 2 January 2027: Arm 210,576 B text, 384 KB arena (96 frames); RISC-V 25
 - A function new in `AGY_EXP` must also go into the list in `tests/qemu/qemu_main.cpp`.
 
 All tests in tables (libraries, apps, what each brings, build, use): `cpp-agy.md`,
-section 12. A new test goes there too.
+section 12. A new test goes there too. How to build apps and libraries for every kind of
+symbol, both ways (options, linker scripts, commands): section 13.
+
+## Which library gives a name
+
+- Libraries in `( )` are asked first, in their order, loaded already or not; then those that are
+  loaded; then the symbol database. `loader_engine::settle_names()` decides before the link, and
+  calls `loader_config::ambiguous` when several libraries have a strong name and none was named.
+- The warning comes only at a link, not for a copy from the Flash. Test modules: `libdup_*`, `app_dup*`.
+- `find_deps()` calls itself once for each library of a ring (16 levels): a few bytes more in its
+  frame cost 16 times that of the main stack. Put locals in its `keep_t`. Print the frames with `-fstack-usage`.
 
 ## Board test
 
@@ -132,7 +142,7 @@ Run the first line, then the second, for each ISA. About one to two minutes each
 
 | Board | Name | Probe | Arm | RISC-V |
 |---|---|---|---|---|
-| PiZero | `pizero` | `0416:5951` (XV-Link) | 72 / 0 | 71 / 0 |
+| PiZero | `pizero` | `0416:5951` (XV-Link) | 84 / 0 | 83 / 0 |
 
 The count stays at 0 / 0 for more than 30 s: the card does not answer (UART:
 `tlb_sd_init failed (rc=-10)`; later 1 / 1, `card mounted`). Do not run it again:
@@ -176,6 +186,9 @@ already holds the same modules in its flash gives the restart number on the firs
   copy for each place (`share_va`), never replaces one that runs, and keeps 2 idle ones.
 - The board test keeps what the app returned at the first failure in `agy_bt_fail_rc`
   (for `app_cxx1`: the number of the check in `cxx_checks.hpp`).
+- `agy_bt_fails` has the names of the first 6 failed checks; `agy-brd.sh` prints them all.
+- `no SRAM lost`: without PSRAM the table of the symbol database is in the SRAM. It grows by one block of
+  3,072 B for each 32 modules, and the check takes exactly that away (`sym_db::table_bytes()`).
 
 - **Import slots change in one 32-bit write** (`emit_veneer`, word 0), because the other core may be
   inside one. Write the target and the table of the apps first, then word 0. The layout is in
