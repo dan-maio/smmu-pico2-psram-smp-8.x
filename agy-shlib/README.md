@@ -1,6 +1,6 @@
 # Agy-ShLib (8 MB PSRAM Edition) — Waveshare RP2350-PiZero
 
-Implementation of the architecture specified in [`../agy-shared-lib.md`](../agy-shared-lib.md) ([PDF](../agy-shared-lib.pdf)), [`../agy-sym-db.md`](../agy-sym-db.md) ([PDF](../agy-sym-db.pdf)) and [`../agy-spawn.md`](../agy-spawn.md) ([PDF](../agy-spawn.pdf)) on branch `agy-tlb-smmu-symdb-8.x` for **RP2350B with 16 MB QSPI Flash, 520 KB SRAM, and 8 MB QMI QSPI PSRAM** (CS GP47).
+Implementation of the architecture specified in [`agy-shared-lib.md`](agy-shared-lib.md) ([PDF](agy-shared-lib.pdf)), [`agy-sym-db.md`](agy-sym-db.md) ([PDF](agy-sym-db.pdf)) and [`agy-spawn.md`](agy-spawn.md) ([PDF](agy-spawn.pdf)) on branch `agy-tlb-smmu-symdb-8.x` for **RP2350B with 16 MB QSPI Flash, 520 KB SRAM, and 8 MB QMI QSPI PSRAM** (CS GP47).
 
 ## How 8 MB PSRAM Is Used
 
@@ -51,7 +51,7 @@ make -C agy-shlib/tests qemu-shell        # SRAM-only Cortex-M33 interactive she
 
 Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`, `app_prod-arm.elf`, `app_cons-arm.elf`, plus the C++20 multi-library template/exception/µOS++ SMP modules `libbroker-arm.lib`, `libcompute-arm.lib`, `app_mt_cpp-arm.elf`, `app_mt_cpp2-arm.elf`) onto FAT32 Partition 1 and flash `build/agy-arm/agy-shlib-arm.elf`.
 
-`sdcard/` also has `libcxx-arm.lib`, the standard C++ library (`std::vector`, `std::string`, `std::map`, ...), one copy for all apps. Copy it too if an app uses it: [`../cpp-agy.md`](../cpp-agy.md), section 5.5.
+`sdcard/` also has `libcxx-arm.lib`, the standard C++ library (`std::vector`, `std::string`, `std::map`, ...), one copy for all apps. Copy it too if an app uses it: [`cpp-agy.md`](cpp-agy.md), section 5.5.
 
 ### 3. Run the Test on a Board
 
@@ -59,4 +59,4 @@ Copy `build/agy-arm/sdcard/*` (`libdsp-arm.lib`, `app_alpha/beta/gamma-arm.elf`,
 cmake --preset agy-arm -DAGY_BOARD_TEST=ON && cmake --build --preset agy-arm
 ```
 
-The modules are inside this firmware: it writes them to the card, syncs `sym_db`, runs them and prints the result on UART0. RP2350-PiZero, 2 January 2027, 0 failed: ARM **65 passed**, RISC-V **64 passed**. All tests in tables: [`../cpp-agy.md`](../cpp-agy.md), section 12. Details, and the rules for libraries: [`../readme-agy-shared.md`](../readme-agy-shared.md), sections 4.3 and 8.1.
+The modules are inside this firmware: it writes them to the card, syncs `sym_db`, runs them and prints the result on UART0. RP2350-PiZero, 2 January 2027, 0 failed: ARM **65 passed**, RISC-V **64 passed**. All tests in tables: [`cpp-agy.md`](cpp-agy.md), section 12. Details, and the rules for libraries: [`readme-agy-shared.md`](readme-agy-shared.md), sections 4.3 and 8.1.
